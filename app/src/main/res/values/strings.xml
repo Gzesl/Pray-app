@@ -1,0 +1,82 @@
+<resources>
+    <string name="app_name">منبه الصلاة اليومي</string>
+
+    <!-- Prayer Names -->
+    <string name="prayer_fajr">الفجر</string>
+    <string name="prayer_dhuhr">الظهر</string>
+    <string name="prayer_asr">العصر</string>
+    <string name="prayer_maghrib">المغرب</string>
+    <string name="prayer_isha">العشاء</string>
+
+    <!-- Default Custom Labels -->
+    <string name="default_label_fajr">صلاة الفجر لاتنام</string>
+    <string name="default_label_dhuhr">صلاة الظهر لاتأخرها</string>
+    <string name="default_label_asr">صلاة العصر لا تسيبها</string>
+    <string name="default_label_maghrib">صلاة المغرب خفيفة</string>
+    <string name="default_label_isha">صلاة العشاء لا تنام</string>
+
+    <!-- Top Chronometer Strip & Status -->
+    <string name="next_alarm_prefix">التنبيه القادم</string>
+    <string name="no_active_alarms">لا توجد منبهات مفعّلة اليوم</string>
+    <string name="tomorrow_suffix">غداً</string>
+    <string name="adhan_time_label">وقت الأذان</string>
+    <string name="alarm_time_label">وقت المنبه</string>
+    <string name="offset_before_format">-%1$d د</string>
+    <string name="offset_after_format">+%1$d د</string>
+    <string name="offset_exact">مع الأذان</string>
+    <string name="calc_method_umm_al_qura">تقويم أم القرى</string>
+    <string name="source_online">مزامنة يومية</string>
+    <string name="source_offline">حساب فلكي محلي</string>
+    <string name="refresh_schedule">تحديث الجدول اليومي</string>
+    <string name="schedule_updated_toast">تم تحديث وجدولة جميع المنبهات اليومية</string>
+
+    <!-- Prayer Config Bottom Sheet -->
+    <string name="edit_prayer_alarm">تخصيص منبه %1$s</string>
+    <string name="alarm_enabled_label">تفعيل المنبه اليومي</string>
+    <string name="offset_minutes_label">التنبيه قبل الأذان (بالدقائق)</string>
+    <string name="custom_label_input">عبارة التذكير عند الرنين</string>
+    <string name="vibration_label">الاهتزاز مع الرنين</string>
+    <string name="sound_selection_label">نغمة المنبه</string>
+    <string name="default_alarm_sound">نغمة النظام الافتراضية</string>
+    <string name="choose_sound">تغيير النغمة</string>
+    <string name="snooze_duration_label">مدة الغفوة</string>
+    <string name="snooze_count_label">عدد مرات الغفوة</string>
+    <string name="minutes_unit">دقيقة</string>
+    <string name="times_unit">مرات</string>
+    <string name="save_changes">حفظ وإعادة الجدولة</string>
+    <string name="cancel">إلغاء</string>
+
+    <!-- Settings & One UI Reliability -->
+    <string name="settings_title">الإعدادات والموثوقية</string>
+    <string name="back_content_desc">العودة</string>
+    <string name="settings_content_desc">الإعدادات والمدينة</string>
+    <string name="city_location_section">الموقع والمدينة</string>
+    <string name="select_city_label">اختيار المدينة</string>
+    <string name="use_gps_button">تحديد الموقع تلقائياً (GPS)</string>
+    <string name="gps_coords_format">الإحداثيات: %1$.4f، %2$.4f</string>
+    <string name="gps_permission_denied">تم رفض إذن الموقع، يمكنك اختيار المدينة يدوياً</string>
+    <string name="gps_fetch_failed">تعذر تحديد الموقع الحالي، يرجى المحاولة أو اختيار مدينة</string>
+    <string name="permissions_section">حالة الصلاحيات وموثوقية One UI</string>
+    <string name="perm_exact_alarm">المنبهات الدقيقة (Exact Alarms)</string>
+    <string name="perm_notifications">إشعارات التنبيه</string>
+    <string name="perm_battery">استثناء تحسين البطارية (One UI)</string>
+    <string name="perm_granted">مفعل</string>
+    <string name="perm_missing">غير مفعل</string>
+    <string name="perm_open_settings">تفعيل</string>
+    <string name="test_alarm_section">اختبار التنبيه</string>
+    <string name="test_alarm_button">تجربة رنين المنبه الآن</string>
+    <string name="test_alarm_desc">يفتح شاشة الرنين الكاملة مع الصوت والاهتزاز للتأكد من عمل المنبه</string>
+    <string name="daily_reschedule_note">يتم تحديث الأوقات وإعادة جدولة المنبهات الخمسة تلقائياً كل يوم عند منتصف الليل وعند إعادة تشغيل الجهاز.</string>
+
+    <!-- Ringing Alarm Screen & Notification -->
+    <string name="alarm_channel_name">منبه الصلاة اليومي</string>
+    <string name="alarm_channel_desc">تنبيهات دقيقة قبل أوقات الصلاة</string>
+    <string name="status_channel_name">جدولة المنبهات اليومية</string>
+    <string name="ringing_before_adhan">قبل أذان %1$s بـ %2$d دقيقة</string>
+    <string name="ringing_test_subtitle">معاينة تجريبية لمنبه الصلاة</string>
+    <string name="dismiss_alarm">إيقاف المنبه</string>
+    <string name="snooze_alarm">غفوة (%1$d د)</string>
+    <string name="snooze_exhausted">انتهى الحد الأقصى للغفوة</string>
+    <string name="snoozed_notification_title">تم تأجيل منبه %1$s</string>
+    <string name="snoozed_notification_body">سيرن مجدداً خلال %1$d دقائق</string>
+</resources>
