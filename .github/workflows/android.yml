@@ -5,10 +5,16 @@ on:
     branches: ['**']
   workflow_dispatch:
 
+permissions:
+  contents: write # needed to create the GitHub Release
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
 
     steps:
       - name: Checkout repository
@@ -46,8 +52,12 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build debug APK (v${{ env.VERSION_NAME }}, code ${{ env.VERSION_CODE }})
+        run: |
+          ./gradlew assembleDebug testDebugUnitTest --tests 'com.example.AppUpdateVersionTest' --stacktrace \
+            -PappVersionCode="$VERSION_CODE" \
+            -PappVersionName="$VERSION_NAME" \
+            -PupdateRepo="${{ github.repository }}"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -55,3 +65,21 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VERSION_NAME"
+          cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists (re-run); replacing its APK"
+            gh release upload "$TAG" app-debug.apk --clobber
+          else
+            gh release create "$TAG" app-debug.apk \
+              --target "$GITHUB_SHA" \
+              --title "منبه الصلاة اليومي $VERSION_NAME" \
+              --notes "Automated build ${VERSION_NAME} (versionCode ${VERSION_CODE}) from ${GITHUB_REF_NAME}@${GITHUB_SHA::7}." \
+              --latest
+          fi

@@ -16,8 +16,13 @@ android {
     applicationId = "com.aistudio.prayeralarm.qalbwk"
     minSdk = 26
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    // CI passes -PappVersionCode=<run_number> -PappVersionName=1.0.<run_number>
+    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("appVersionName").orNull ?: "1.0"
+
+    // Public "owner/repo" whose GitHub Releases the in-app updater checks (no token needed).
+    val updateRepo = providers.gradleProperty("updateRepo").orNull ?: "Gzesl/Pray-app"
+    buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

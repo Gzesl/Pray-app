@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CityOption
 import com.example.model.PresetCities
+import com.example.update.UpdateState
 import com.example.ui.theme.AlabasterPrimary
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.AlertCrimsonDim
@@ -85,6 +86,11 @@ fun SettingsScreen(
     onTestAlarm: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onShowMessage: (String) -> Unit,
+    updateState: UpdateState,
+    currentVersion: String,
+    onCheckForUpdate: () -> Unit,
+    onStartUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -156,6 +162,19 @@ fun SettingsScreen(
                         .fillMaxSize()
                         .navigationBarsPadding(),
                 ) {
+                    // Section 0: In-app self-update from public GitHub Releases
+                    item(key = "update_section") {
+                        SectionTitle(stringResource(R.string.update_section))
+                        UpdateSectionContent(
+                            state = updateState,
+                            currentVersion = currentVersion,
+                            onCheckForUpdate = onCheckForUpdate,
+                            onStartUpdate = onStartUpdate,
+                            onInstallUpdate = onInstallUpdate,
+                        )
+                        HorizontalDivider(color = HairlineDivider)
+                    }
+
                     // Section 1: One UI Permissions & Reliability
                     item(key = "permissions_header") {
                         SectionTitle(stringResource(R.string.permissions_section))

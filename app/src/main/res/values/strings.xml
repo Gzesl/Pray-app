@@ -79,4 +79,25 @@
     <string name="snooze_exhausted">انتهى الحد الأقصى للغفوة</string>
     <string name="snoozed_notification_title">تم تأجيل منبه %1$s</string>
     <string name="snoozed_notification_body">سيرن مجدداً خلال %1$d دقائق</string>
+
+    <!-- In-app self-update (public GitHub Releases, no token) -->
+    <string name="update_section">تحديث التطبيق</string>
+    <string name="check_for_update_button">البحث عن تحديث</string>
+    <string name="update_current_version">الإصدار الحالي: %1$s</string>
+    <string name="update_checking">جارٍ البحث عن تحديث…</string>
+    <string name="update_up_to_date">أنت تستخدم أحدث إصدار</string>
+    <string name="update_available_status">الإصدار %1$s متاح للتنزيل</string>
+    <string name="update_now_button">تحديث الآن (%1$s)</string>
+    <string name="update_install_button">تثبيت التحديث</string>
+    <string name="update_later">لاحقاً</string>
+    <string name="update_downloading">جارٍ تنزيل التحديث…</string>
+    <string name="update_downloading_percent">جارٍ تنزيل التحديث… %1$d٪</string>
+    <string name="update_needs_install_permission">اسمح للتطبيق بتثبيت التطبيقات غير المعروفة ثم ارجع لإكمال التحديث</string>
+    <string name="update_ready_to_install">تم التنزيل، أكمل التثبيت من شاشة النظام</string>
+    <string name="update_failed">تعذر التحديث: %1$s</string>
+    <string name="update_install_failed">تعذر فتح أداة تثبيت الحزم</string>
+    <string name="update_channel_name">تحديثات التطبيق</string>
+    <string name="update_channel_desc">إشعار عند توفر إصدار جديد من التطبيق</string>
+    <string name="update_available_notification_title">يتوفر تحديث جديد للتطبيق</string>
+    <string name="update_available_notification_body">الإصدار %1$s جاهز، اضغط للتحديث</string>
 </resources>

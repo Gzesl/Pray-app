@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -30,12 +31,19 @@ import com.example.ui.MainViewModel
 import com.example.ui.PrayerConfigSheet
 import com.example.ui.SettingsScreen
 import com.example.ui.TimelineScreen
+import com.example.ui.UpdatePromptDialog
+import com.example.update.UpdateState
+import com.example.update.UpdateViewModel
 import com.example.ui.theme.DailyPrayerAlarmTheme
 
 class MainActivity : ComponentActivity() {
 
+    /** Incremented whenever the activity is opened from the "update available" notification. */
+    private var openUpdateRequest by mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) consumeUpdateIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
@@ -44,6 +52,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             DailyPrayerAlarmTheme {
                 val mainViewModel: MainViewModel = viewModel()
+                val updateViewModel: UpdateViewModel = viewModel()
+                val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+                var showUpdatePrompt by remember { mutableStateOf(false) }
                 val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
                 val navController = rememberNavController()
                 var editingConfig by remember { mutableStateOf<PrayerAlarmConfig?>(null) }
@@ -74,11 +85,23 @@ class MainActivity : ComponentActivity() {
                         if (event == Lifecycle.Event.ON_RESUME) {
                             mainViewModel.refreshPermissions()
                             mainViewModel.refreshAndReschedule(forceRefreshOnline = false)
+                            updateViewModel.onResume()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                // Opened from the update notification: go to settings and check right away
+                LaunchedEffect(openUpdateRequest) {
+                    if (openUpdateRequest > 0) {
+                        if (navController.currentDestination?.route != ROUTE_SETTINGS) {
+                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        }
+                        showUpdatePrompt = true
+                        updateViewModel.checkForUpdate(autoUpdate = false)
                     }
                 }
 
@@ -114,8 +137,25 @@ class MainActivity : ComponentActivity() {
                             onTestAlarm = { mainViewModel.triggerTestAlarm() },
                             onRefreshPermissions = { mainViewModel.refreshPermissions() },
                             onShowMessage = { msg -> mainViewModel.setStatusBanner(msg) },
+                            updateState = updateState,
+                            currentVersion = updateViewModel.currentVersion,
+                            onCheckForUpdate = { updateViewModel.checkForUpdate(autoUpdate = true) },
+                            onStartUpdate = { updateViewModel.startUpdate() },
+                            onInstallUpdate = { updateViewModel.installAgain() },
                         )
                     }
+                }
+
+                val availableUpdate = updateState as? UpdateState.Available
+                if (showUpdatePrompt && availableUpdate != null) {
+                    UpdatePromptDialog(
+                        state = availableUpdate,
+                        onUpdateNow = {
+                            showUpdatePrompt = false
+                            updateViewModel.startUpdate()
+                        },
+                        onLater = { showUpdatePrompt = false },
+                    )
                 }
 
                 editingConfig?.let { config ->
@@ -132,7 +172,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeUpdateIntent(intent)
+    }
+
+    private fun consumeUpdateIntent(intent: Intent?) {
+        if (intent != null && intent.action == ACTION_OPEN_UPDATE) {
+            openUpdateRequest++
+            intent.action = Intent.ACTION_MAIN // don't re-trigger on recreation
+        }
+    }
+
     companion object {
+        const val ACTION_OPEN_UPDATE = "com.example.action.OPEN_UPDATE"
         const val ROUTE_TIMELINE = "timeline"
         const val ROUTE_SETTINGS = "settings"
     }
