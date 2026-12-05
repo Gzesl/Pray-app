@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
-    data object UpToDate : UpdateState
+    data class UpToDate(val latestVersion: String) : UpdateState
+    data object NoReleasePublished : UpdateState
+    data object NetworkError : UpdateState
     data class Available(val release: ReleaseInfo) : UpdateState
     /** progress in 0f..1f, or -1f when the size is unknown. */
     data class Downloading(val release: ReleaseInfo, val progress: Float) : UpdateState
@@ -43,13 +46,19 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         job = viewModelScope.launch {
             _state.value = UpdateState.Checking
             val release = try {
-                repo.fetchNewerRelease()
+                when (val result = repo.checkForUpdate()) {
+                    is UpdateCheckResult.NewerAvailable -> result.release
+                    is UpdateCheckResult.UpToDate -> {
+                        _state.value = UpdateState.UpToDate(result.latestVersion)
+                        return@launch
+                    }
+                    UpdateCheckResult.NoReleasePublished -> {
+                        _state.value = UpdateState.NoReleasePublished
+                        return@launch
+                    }
+                }
             } catch (e: Exception) {
-                _state.value = UpdateState.Failed(e.message ?: e.javaClass.simpleName)
-                return@launch
-            }
-            if (release == null) {
-                _state.value = UpdateState.UpToDate
+                _state.value = e.toUpdateState()
                 return@launch
             }
             _state.value = UpdateState.Available(release)
@@ -68,7 +77,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         val apk = try {
             repo.downloadApk(release) { p -> _state.value = UpdateState.Downloading(release, p) }
         } catch (e: Exception) {
-            _state.value = UpdateState.Failed(e.message ?: e.javaClass.simpleName)
+            _state.value = e.toUpdateState()
             return
         }
         launchInstaller(release, apk)
@@ -108,6 +117,10 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             _state.value = UpdateState.Failed(context.getString(com.example.R.string.update_install_failed))
         }
     }
+
+    private fun Exception.toUpdateState(): UpdateState =
+        if (this is IOException) UpdateState.NetworkError
+        else UpdateState.Failed(message ?: javaClass.simpleName)
 
     private fun startSafely(intent: Intent): Boolean =
         runCatching { getApplication<Application>().startActivity(intent) }.isSuccess

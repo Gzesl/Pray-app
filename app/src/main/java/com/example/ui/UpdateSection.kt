@@ -101,23 +101,21 @@ fun UpdateSectionContent(
         when (state) {
             UpdateState.Idle -> Unit
             UpdateState.Checking -> StatusText(stringResource(R.string.update_checking), SageSecondary)
-            UpdateState.UpToDate -> StatusText(stringResource(R.string.update_up_to_date), EmeraldPulse)
+            is UpdateState.UpToDate ->
+                StatusText(stringResource(R.string.update_up_to_date_version, state.latestVersion), EmeraldPulse)
+            UpdateState.NoReleasePublished ->
+                StatusText(stringResource(R.string.update_no_release), SageSecondary)
+            UpdateState.NetworkError ->
+                StatusText(stringResource(R.string.update_network_error), AlertCrimson)
             is UpdateState.Available -> {
                 StatusText(
                     stringResource(R.string.update_available_status, state.release.versionName),
                     ChronometerGold,
                 )
-                if (state.release.notes.isNotBlank()) {
-                    Text(
-                        text = state.release.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SageSecondary,
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                ReleaseNotes(state.release.notes)
             }
             is UpdateState.Downloading -> {
+                ReleaseNotes(state.release.notes)
                 if (state.progress in 0f..1f) {
                     LinearProgressIndicator(
                         progress = { state.progress },
@@ -149,6 +147,23 @@ fun UpdateSectionContent(
 }
 
 @Composable
+private fun ReleaseNotes(notes: String, maxLines: Int = 8) {
+    if (notes.isBlank()) return
+    Text(
+        text = stringResource(R.string.update_changelog_title),
+        style = MaterialTheme.typography.labelLarge,
+        color = AlabasterPrimary,
+    )
+    Text(
+        text = notes.trim(),
+        style = MaterialTheme.typography.bodySmall,
+        color = SageSecondary,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
 private fun StatusText(text: String, color: androidx.compose.ui.graphics.Color) {
     Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color)
 }
@@ -171,10 +186,13 @@ fun UpdatePromptDialog(
             )
         },
         text = {
-            Text(
-                text = stringResource(R.string.update_available_status, state.release.versionName),
-                color = SageSecondary,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.update_available_status, state.release.versionName),
+                    color = SageSecondary,
+                )
+                ReleaseNotes(state.release.notes, maxLines = 10)
+            }
         },
         confirmButton = {
             TextButton(onClick = onUpdateNow) {

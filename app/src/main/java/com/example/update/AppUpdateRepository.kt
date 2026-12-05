@@ -27,6 +27,14 @@ data class ReleaseInfo(
     val apkSizeBytes: Long,
 )
 
+/** Outcome of comparing the latest public release with the installed version. */
+sealed interface UpdateCheckResult {
+    data class NewerAvailable(val release: ReleaseInfo) : UpdateCheckResult
+    data class UpToDate(val latestVersion: String) : UpdateCheckResult
+    /** No release yet, or the latest release has no .apk asset attached. */
+    data object NoReleasePublished : UpdateCheckResult
+}
+
 /**
  * Token-free self-updater backed by the public GitHub Releases API.
  *
@@ -48,12 +56,17 @@ class AppUpdateRepository(context: Context) {
 
     private val updatesDir: File get() = File(appContext.cacheDir, UPDATES_DIR_NAME)
 
-    /** Fetches `releases/latest` and returns it only when it is newer than the installed build. */
-    suspend fun fetchNewerRelease(): ReleaseInfo? {
-        val latest = fetchLatestRelease() ?: return null
-        return latest.takeIf { isNewerVersion(it.versionName, currentVersionName) }
+    /** Queries `releases/latest` (no token) and compares it with the installed build. */
+    suspend fun checkForUpdate(): UpdateCheckResult {
+        val latest = fetchLatestRelease() ?: return UpdateCheckResult.NoReleasePublished
+        return if (isNewerVersion(latest.versionName, currentVersionName)) {
+            UpdateCheckResult.NewerAvailable(latest)
+        } else {
+            UpdateCheckResult.UpToDate(latest.versionName)
+        }
     }
 
+    /** Latest published release with an APK asset, or null when none is published yet. */
     suspend fun fetchLatestRelease(): ReleaseInfo? = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest")
@@ -65,8 +78,11 @@ class AppUpdateRepository(context: Context) {
 
         client.newCall(request).execute().use { response ->
             when {
-                response.code == 404 -> return@withContext null // no releases published yet
-                !response.isSuccessful -> throw IOException("GitHub API HTTP ${response.code}")
+                // 404: no release published yet (or the repository is not public)
+                response.code == 404 -> return@withContext null
+                response.code == 403 || response.code == 429 ->
+                    throw UpdateServerException("GitHub rate limit (HTTP ${response.code})")
+                !response.isSuccessful -> throw UpdateServerException("GitHub API HTTP ${response.code}")
             }
             val json = JSONObject(response.body?.string().orEmpty())
             if (json.optBoolean("draft") || json.optBoolean("prerelease")) return@withContext null
@@ -164,6 +180,9 @@ class AppUpdateRepository(context: Context) {
     }
 
     private fun String.sanitizeForFileName(): String = replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    /** The server answered, but with an error (as opposed to a network/IO failure). */
+    class UpdateServerException(message: String) : Exception(message)
 
     companion object {
         const val APK_MIME_TYPE = "application/vnd.android.package-archive"

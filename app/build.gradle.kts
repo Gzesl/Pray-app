@@ -21,7 +21,18 @@ android {
     versionName = providers.gradleProperty("appVersionName").orNull ?: "1.0"
 
     // Public "owner/repo" whose GitHub Releases the in-app updater checks (no token needed).
-    val updateRepo = providers.gradleProperty("updateRepo").orNull ?: "Gzesl/Pray-app"
+    // Order: -PupdateRepo (CI passes github.repository) -> git remote "origin" -> fallback.
+    val updateRepo = providers.gradleProperty("updateRepo").orNull
+      ?: runCatching {
+          providers.exec {
+            commandLine("git", "config", "--get", "remote.origin.url")
+            isIgnoreExitValue = true
+          }.standardOutput.asText.get().trim()
+        }
+        .getOrNull()
+        ?.let { Regex("""github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$""").find(it) }
+        ?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
+      ?: "Gzesl/Pray-app"
     buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

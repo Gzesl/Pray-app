@@ -29,11 +29,13 @@ class UpdateCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val release = try {
-            AppUpdateRepository(applicationContext).fetchNewerRelease()
+        val result = try {
+            AppUpdateRepository(applicationContext).checkForUpdate()
         } catch (_: Exception) {
             return Result.retry()
-        } ?: return Result.success()
+        }
+        val release = (result as? UpdateCheckResult.NewerAvailable)?.release
+            ?: return Result.success()
 
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_LAST_NOTIFIED_TAG, null) == release.tagName) {

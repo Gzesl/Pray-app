@@ -86,6 +86,10 @@
     <string name="update_current_version">الإصدار الحالي: %1$s</string>
     <string name="update_checking">جارٍ البحث عن تحديث…</string>
     <string name="update_up_to_date">أنت تستخدم أحدث إصدار</string>
+    <string name="update_up_to_date_version">أنت تستخدم أحدث إصدار (%1$s)</string>
+    <string name="update_no_release">لم يتم نشر أي إصدار للتطبيق بعد</string>
+    <string name="update_network_error">تعذر الاتصال بالإنترنت، تحقق من الشبكة ثم حاول مجدداً</string>
+    <string name="update_changelog_title">ما الجديد في هذا الإصدار:</string>
     <string name="update_available_status">الإصدار %1$s متاح للتنزيل</string>
     <string name="update_now_button">تحديث الآن (%1$s)</string>
     <string name="update_install_button">تثبيت التحديث</string>
