@@ -95,6 +95,12 @@ fun PrayerConfigSheet(
     var soundTitle by remember(initialConfig) { mutableStateOf(initialConfig.soundTitle) }
     var snoozeDuration by remember(initialConfig) { mutableIntStateOf(initialConfig.snoozeDurationMinutes) }
     var snoozeMaxCount by remember(initialConfig) { mutableIntStateOf(initialConfig.snoozeMaxCount) }
+    var iqamahEnabled by remember(initialConfig) { mutableStateOf(initialConfig.iqamahEnabled) }
+    var iqamahDelay by remember(initialConfig) { mutableIntStateOf(initialConfig.iqamahDelayMinutes) }
+    var iqamahReminder by remember(initialConfig) {
+        mutableIntStateOf(initialConfig.iqamahReminderMinutes.coerceIn(0, initialConfig.iqamahDelayMinutes))
+    }
+    var iqamahLabel by remember(initialConfig) { mutableStateOf(initialConfig.iqamahLabel) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -268,6 +274,137 @@ fun PrayerConfigSheet(
                     .testTag("custom_label_input"),
             )
 
+            HorizontalDivider(color = HairlineDivider)
+
+            // Pre-Iqamah second alarm ("التنبيه قبل الإقامة")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.iqamah_alert_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AlabasterPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.iqamah_alert_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SageSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = iqamahEnabled,
+                        onCheckedChange = { iqamahEnabled = it },
+                        modifier = Modifier.testTag("iqamah_enable_switch"),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AmoledBlack,
+                            checkedTrackColor = EmeraldPulse,
+                        ),
+                    )
+                }
+
+                if (iqamahEnabled) {
+                    // Iqamah time = Adhan + delay
+                    Text(
+                        text = stringResource(R.string.iqamah_delay_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SageSecondary,
+                    )
+                    MinuteStepper(
+                        valueText = stringResource(R.string.iqamah_delay_value, iqamahDelay),
+                        onMinus = {
+                            iqamahDelay = (iqamahDelay - 1).coerceAtLeast(1)
+                            iqamahReminder = iqamahReminder.coerceAtMost(iqamahDelay)
+                        },
+                        onPlus = {
+                            iqamahDelay = (iqamahDelay + 1)
+                                .coerceAtMost(PrayerAlarmConfig.MAX_IQAMAH_DELAY_MINUTES)
+                        },
+                        testTagPrefix = "iqamah_delay",
+                    )
+                    MinuteChips(
+                        presets = listOf(10, 15, 20, 25, 30),
+                        selected = iqamahDelay,
+                        labelFor = { "$it ${stringResource(R.string.minutes_unit)}" },
+                        onSelect = {
+                            iqamahDelay = it
+                            iqamahReminder = iqamahReminder.coerceAtMost(it)
+                        },
+                    )
+
+                    // Second ring = Iqamah - reminder
+                    Text(
+                        text = stringResource(R.string.iqamah_reminder_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SageSecondary,
+                    )
+                    MinuteStepper(
+                        valueText = if (iqamahReminder == 0) {
+                            stringResource(R.string.iqamah_reminder_at_iqamah)
+                        } else {
+                            stringResource(R.string.iqamah_reminder_value, iqamahReminder)
+                        },
+                        onMinus = { iqamahReminder = (iqamahReminder - 1).coerceAtLeast(0) },
+                        onPlus = { iqamahReminder = (iqamahReminder + 1).coerceAtMost(iqamahDelay) },
+                        testTagPrefix = "iqamah_reminder",
+                    )
+                    MinuteChips(
+                        presets = listOf(5, 10, 15, 0).filter { it <= iqamahDelay },
+                        selected = iqamahReminder,
+                        labelFor = {
+                            if (it == 0) {
+                                stringResource(R.string.iqamah_chip_at_iqamah)
+                            } else {
+                                "$it ${stringResource(R.string.minutes_unit)}"
+                            }
+                        },
+                        onSelect = { iqamahReminder = it },
+                    )
+
+                    Text(
+                        text = stringResource(
+                            R.string.iqamah_summary,
+                            (iqamahDelay - iqamahReminder).coerceAtLeast(0),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = EmeraldPulse,
+                        modifier = Modifier.testTag("iqamah_summary_text"),
+                    )
+
+                    OutlinedTextField(
+                        value = iqamahLabel,
+                        onValueChange = { iqamahLabel = it },
+                        label = { Text(stringResource(R.string.iqamah_label_input)) },
+                        singleLine = true,
+                        trailingIcon = {
+                            IconButton(onClick = { iqamahLabel = PrayerAlarmConfig.DEFAULT_IQAMAH_LABEL }) {
+                                Icon(
+                                    imageVector = Icons.Filled.RestartAlt,
+                                    contentDescription = "استعادة النص الافتراضي",
+                                    tint = SageSecondary,
+                                )
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ChronometerGold,
+                            unfocusedBorderColor = HairlineActive,
+                            focusedTextColor = AlabasterPrimary,
+                            unfocusedTextColor = AlabasterPrimary,
+                            focusedLabelColor = ChronometerGold,
+                            unfocusedLabelColor = SageSecondary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("iqamah_label_input"),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = HairlineDivider)
+
             // Sound Picker Row
             Row(
                 modifier = Modifier
@@ -416,6 +553,11 @@ fun PrayerConfigSheet(
                                 soundTitle = soundTitle,
                                 snoozeDurationMinutes = snoozeDuration,
                                 snoozeMaxCount = snoozeMaxCount,
+                                iqamahEnabled = iqamahEnabled,
+                                iqamahDelayMinutes = iqamahDelay,
+                                iqamahReminderMinutes = iqamahReminder.coerceIn(0, iqamahDelay),
+                                iqamahLabel = iqamahLabel.trim()
+                                    .ifBlank { PrayerAlarmConfig.DEFAULT_IQAMAH_LABEL },
                             )
                         )
                     },
@@ -434,6 +576,75 @@ fun PrayerConfigSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MinuteStepper(
+    valueText: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    testTagPrefix: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(ElevatedSlate)
+            .border(1.dp, HairlineActive, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(
+            onClick = onMinus,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("${testTagPrefix}_minus_button"),
+        ) {
+            Icon(Icons.Filled.Remove, contentDescription = "إنقاص دقيقة", tint = ChronometerGold)
+        }
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = ChronometerGold,
+            modifier = Modifier.testTag("${testTagPrefix}_value_text"),
+        )
+        IconButton(
+            onClick = onPlus,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("${testTagPrefix}_plus_button"),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "زيادة دقيقة", tint = ChronometerGold)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MinuteChips(
+    presets: List<Int>,
+    selected: Int,
+    labelFor: @Composable (Int) -> String,
+    onSelect: (Int) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        presets.forEach { preset ->
+            FilterChip(
+                selected = selected == preset,
+                onClick = { onSelect(preset) },
+                label = { Text(text = labelFor(preset), style = MaterialTheme.typography.labelMedium) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = ChronometerGoldDim,
+                    selectedLabelColor = ChronometerGold,
+                    labelColor = SageSecondary,
+                ),
+            )
         }
     }
 }

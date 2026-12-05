@@ -51,6 +51,10 @@ class AlarmPreferencesRepository(private val context: Context) {
         fun soundTitle(prayer: PrayerType) = stringPreferencesKey("prayer_${prayer.id}_sound_title")
         fun snoozeDuration(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_snooze_dur")
         fun snoozeMaxCount(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_snooze_max")
+        fun iqamahEnabled(prayer: PrayerType) = booleanPreferencesKey("prayer_${prayer.id}_iqamah_enabled")
+        fun iqamahDelay(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_iqamah_delay")
+        fun iqamahReminder(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_iqamah_reminder")
+        fun iqamahLabel(prayer: PrayerType) = stringPreferencesKey("prayer_${prayer.id}_iqamah_label")
     }
 
     val settingsFlow: Flow<AppSettingsSnapshot> = context.prayerAlarmDataStore.data.map { prefs ->
@@ -75,6 +79,10 @@ class AlarmPreferencesRepository(private val context: Context) {
             prefs[Keys.soundTitle(p)] = config.soundTitle
             prefs[Keys.snoozeDuration(p)] = config.snoozeDurationMinutes
             prefs[Keys.snoozeMaxCount(p)] = config.snoozeMaxCount
+            prefs[Keys.iqamahEnabled(p)] = config.iqamahEnabled
+            prefs[Keys.iqamahDelay(p)] = config.iqamahDelayMinutes
+            prefs[Keys.iqamahReminder(p)] = config.iqamahReminderMinutes
+            prefs[Keys.iqamahLabel(p)] = config.iqamahLabel
         }
     }
 
@@ -200,6 +208,11 @@ class AlarmPreferencesRepository(private val context: Context) {
                 soundTitle = prefs[Keys.soundTitle(prayer)] ?: "نغمة النظام الافتراضية",
                 snoozeDurationMinutes = prefs[Keys.snoozeDuration(prayer)] ?: 5,
                 snoozeMaxCount = prefs[Keys.snoozeMaxCount(prayer)] ?: 3,
+                iqamahEnabled = prefs[Keys.iqamahEnabled(prayer)] ?: false,
+                iqamahDelayMinutes = prefs[Keys.iqamahDelay(prayer)] ?: prayer.defaultIqamahDelayMinutes,
+                iqamahReminderMinutes = prefs[Keys.iqamahReminder(prayer)]
+                    ?: PrayerAlarmConfig.DEFAULT_IQAMAH_REMINDER_MINUTES,
+                iqamahLabel = prefs[Keys.iqamahLabel(prayer)] ?: PrayerAlarmConfig.DEFAULT_IQAMAH_LABEL,
             )
         }
 

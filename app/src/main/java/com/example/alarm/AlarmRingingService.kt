@@ -19,6 +19,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.example.R
+import com.example.model.AlarmKind
 import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerType
 import kotlin.math.abs
@@ -39,6 +40,7 @@ class AlarmRingingService : Service() {
     private var currentSnoozeMaxCount: Int = 3
     private var currentSnoozeCount: Int = 0
     private var isTestAlarm: Boolean = false
+    private var currentKind: AlarmKind = AlarmKind.ADHAN
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,20 +55,29 @@ class AlarmRingingService : Service() {
 
             ACTION_SNOOZE -> {
                 if (!isTestAlarm && currentSnoozeCount < currentSnoozeMaxCount) {
-                    val config = PrayerAlarmConfig(
+                    val base = PrayerAlarmConfig(
                         prayerType = currentPrayerType,
                         enabled = true,
-                        offsetMinutes = currentOffsetMinutes,
-                        customLabel = currentLabel,
                         vibrationEnabled = currentVibrationEnabled,
                         soundUriString = currentSoundUriString,
                         snoozeDurationMinutes = currentSnoozeDuration,
                         snoozeMaxCount = currentSnoozeMaxCount,
                     )
+                    // Snoozing keeps the ringing alarm's own label/minutes and kind
+                    val config = if (currentKind == AlarmKind.IQAMAH) {
+                        base.copy(
+                            iqamahEnabled = true,
+                            iqamahLabel = currentLabel,
+                            iqamahReminderMinutes = currentOffsetMinutes,
+                        )
+                    } else {
+                        base.copy(offsetMinutes = currentOffsetMinutes, customLabel = currentLabel)
+                    }
                     PrayerAlarmScheduler(applicationContext).scheduleSnoozeAlarm(
                         prayerType = currentPrayerType,
                         config = config,
                         nextSnoozeCount = currentSnoozeCount + 1,
+                        kind = currentKind,
                     )
                 }
                 stopAlarmService()
@@ -115,6 +126,7 @@ class AlarmRingingService : Service() {
             0,
         ) ?: 0
         isTestAlarm = intent?.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, false) ?: false
+        currentKind = AlarmKind.fromId(intent?.getStringExtra(PrayerAlarmScheduler.EXTRA_ALARM_KIND))
     }
 
     private fun buildRingingNotification(): Notification {
@@ -146,10 +158,16 @@ class AlarmRingingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val subtitle = if (isTestAlarm) {
-            getString(R.string.ringing_test_subtitle)
-        } else {
-            getString(
+        val subtitle = when {
+            isTestAlarm -> getString(R.string.ringing_test_subtitle)
+            currentKind == AlarmKind.IQAMAH && currentOffsetMinutes > 0 -> getString(
+                R.string.ringing_before_iqamah,
+                currentPrayerType.arabicName,
+                currentOffsetMinutes,
+            )
+            currentKind == AlarmKind.IQAMAH ->
+                getString(R.string.ringing_at_iqamah, currentPrayerType.arabicName)
+            else -> getString(
                 R.string.ringing_before_adhan,
                 currentPrayerType.arabicName,
                 abs(currentOffsetMinutes),
@@ -200,6 +218,7 @@ class AlarmRingingService : Service() {
             putExtra(PrayerAlarmScheduler.EXTRA_SNOOZE_MAX_COUNT, currentSnoozeMaxCount)
             putExtra(PrayerAlarmScheduler.EXTRA_SNOOZE_CURRENT_COUNT, currentSnoozeCount)
             putExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, isTestAlarm)
+            putExtra(PrayerAlarmScheduler.EXTRA_ALARM_KIND, currentKind.id)
         }
 
     private fun startAudioAndVibration() {

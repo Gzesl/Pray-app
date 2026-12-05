@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION_CODE: ${{ github.run_number }}
-      VERSION_NAME: 1.0.${{ github.run_number }}
+      VERSION_NAME: 1.1.${{ github.run_number }}
 
     steps:
       - name: Checkout repository
@@ -54,7 +54,7 @@ jobs:
 
       - name: Build debug APK (v${{ env.VERSION_NAME }}, code ${{ env.VERSION_CODE }})
         run: |
-          ./gradlew assembleDebug testDebugUnitTest --tests 'com.example.AppUpdateVersionTest' --stacktrace \
+          ./gradlew assembleDebug testDebugUnitTest --tests 'com.example.AppUpdateVersionTest' --tests 'com.example.IqamahAlarmTimeTest' --stacktrace \
             -PappVersionCode="$VERSION_CODE" \
             -PappVersionName="$VERSION_NAME" \
             -PupdateRepo="${{ github.repository }}"

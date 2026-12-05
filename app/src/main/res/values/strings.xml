@@ -104,4 +104,19 @@
     <string name="update_channel_desc">إشعار عند توفر إصدار جديد من التطبيق</string>
     <string name="update_available_notification_title">يتوفر تحديث جديد للتطبيق</string>
     <string name="update_available_notification_body">الإصدار %1$s جاهز، اضغط للتحديث</string>
+
+    <!-- Pre-Iqamah second alarm -->
+    <string name="iqamah_alert_label">التنبيه قبل الإقامة</string>
+    <string name="iqamah_alert_desc">رنين ثانٍ مستقل قبل إقامة الصلاة، إضافةً إلى منبه الأذان</string>
+    <string name="iqamah_delay_label">موعد الإقامة بعد الأذان</string>
+    <string name="iqamah_delay_value">الإقامة بعد الأذان بـ %1$d دقيقة</string>
+    <string name="iqamah_reminder_label">التنبيه قبل الإقامة (بالدقائق)</string>
+    <string name="iqamah_reminder_value">قبل الإقامة بـ %1$d دقيقة</string>
+    <string name="iqamah_reminder_at_iqamah">عند وقت الإقامة تماماً</string>
+    <string name="iqamah_chip_at_iqamah">مع الإقامة</string>
+    <string name="iqamah_summary">سيرن المنبه الثاني بعد الأذان بـ %1$d دقيقة</string>
+    <string name="iqamah_label_input">عبارة التذكير قبل الإقامة</string>
+    <string name="iqamah_alarm_time_label">تنبيه الإقامة</string>
+    <string name="ringing_before_iqamah">قبل إقامة %1$s بـ %2$d دقيقة</string>
+    <string name="ringing_at_iqamah">حان وقت إقامة صلاة %1$s</string>
 </resources>

@@ -9,12 +9,17 @@ enum class PrayerType(
     val arabicName: String,
     val defaultReminderLabel: String,
     val alarmRequestCode: Int,
+    /** Typical gap between Adhan and Iqamah (Umm Al-Qura mosques). */
+    val defaultIqamahDelayMinutes: Int,
 ) {
-    FAJR("fajr", "الفجر", "صلاة الفجر لاتنام", 1001),
-    DHUHR("dhuhr", "الظهر", "صلاة الظهر لاتأخرها", 1002),
-    ASR("asr", "العصر", "صلاة العصر لا تسيبها", 1003),
-    MAGHRIB("maghrib", "المغرب", "صلاة المغرب خفيفة", 1004),
-    ISHA("isha", "العشاء", "صلاة العشاء لا تنام", 1005);
+    FAJR("fajr", "الفجر", "صلاة الفجر لاتنام", 1001, 25),
+    DHUHR("dhuhr", "الظهر", "صلاة الظهر لاتأخرها", 1002, 20),
+    ASR("asr", "العصر", "صلاة العصر لا تسيبها", 1003, 20),
+    MAGHRIB("maghrib", "المغرب", "صلاة المغرب خفيفة", 1004, 10),
+    ISHA("isha", "العشاء", "صلاة العشاء لا تنام", 1005, 20);
+
+    /** Distinct alarm id so the pre-Iqamah alarm never replaces the Adhan alarm. */
+    val iqamahAlarmRequestCode: Int get() = alarmRequestCode + 100
 
     companion object {
         fun fromId(id: String?): PrayerType =
@@ -32,9 +37,55 @@ data class PrayerAlarmConfig(
     val soundTitle: String = "نغمة النظام الافتراضية",
     val snoozeDurationMinutes: Int = 5,
     val snoozeMaxCount: Int = 3,
+    // Second ring before Iqamah ("التنبيه قبل الإقامة")
+    val iqamahEnabled: Boolean = false,
+    /** Minutes from Adhan to Iqamah. */
+    val iqamahDelayMinutes: Int = prayerType.defaultIqamahDelayMinutes,
+    /** How many minutes BEFORE Iqamah the second ring fires (0 = at Iqamah). */
+    val iqamahReminderMinutes: Int = DEFAULT_IQAMAH_REMINDER_MINUTES,
+    val iqamahLabel: String = DEFAULT_IQAMAH_LABEL,
 ) {
+    /** Offset of the pre-Iqamah ring relative to Adhan, always >= 0. */
+    val iqamahAlarmOffsetFromAdhan: Int
+        get() = (iqamahDelayMinutes - iqamahReminderMinutes).coerceAtLeast(0)
+
     companion object {
         const val DEFAULT_OFFSET_MINUTES = -20
+        const val DEFAULT_IQAMAH_REMINDER_MINUTES = 10
+        const val DEFAULT_IQAMAH_LABEL = "اقتربت الإقامة"
+        const val MAX_IQAMAH_DELAY_MINUTES = 60
+    }
+}
+
+/** Which of a prayer's two alarms is firing. */
+enum class AlarmKind(val id: String) {
+    ADHAN("adhan"),
+    IQAMAH("iqamah");
+
+    companion object {
+        fun fromId(id: String?): AlarmKind = entries.firstOrNull { it.id == id } ?: ADHAN
+    }
+}
+
+object AlarmTimeCalculator {
+    /**
+     * Next occurrence of an alarm defined as "Adhan + [offsetMinutes]":
+     * today's if it is still ahead of [now], otherwise tomorrow's.
+     */
+    fun nextOccurrence(
+        todayDate: LocalDate,
+        todayAdhan: LocalTime,
+        tomorrowDate: LocalDate,
+        tomorrowAdhan: LocalTime,
+        offsetMinutes: Int,
+        now: LocalDateTime,
+    ): LocalDateTime {
+        val today = LocalDateTime.of(todayDate, todayAdhan).plusMinutes(offsetMinutes.toLong())
+        return if (today.isAfter(now)) {
+            today
+        } else {
+            LocalDateTime.of(tomorrowDate, tomorrowAdhan).plusMinutes(offsetMinutes.toLong())
+        }
     }
 }
 
@@ -112,6 +163,10 @@ data class PrayerTimelineItem(
     val isTodayAdhanPassed: Boolean,
     val isNextAlarm: Boolean,
     val config: PrayerAlarmConfig,
+    /** Today's pre-Iqamah ring time (for display), null when the Iqamah alert is off. */
+    val displayIqamahAlarmTime: LocalTime? = null,
+    /** Next scheduled pre-Iqamah ring, null when the Iqamah alert is off. */
+    val nextIqamahAlarmDateTime: LocalDateTime? = null,
 )
 
 data class AppSettingsSnapshot(

@@ -531,6 +531,16 @@ private fun PrayerTimelineRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MutedSlate,
             )
+
+            val iqamahAlarm = item.displayIqamahAlarmTime
+            if (item.config.iqamahEnabled && iqamahAlarm != null) {
+                Text(
+                    text = "${stringResource(R.string.iqamah_alarm_time_label)} ${formatTime(iqamahAlarm)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (item.config.enabled) EmeraldPulse else MutedSlate,
+                    modifier = Modifier.testTag("iqamah_time_${item.prayerType.id}"),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(10.dp))

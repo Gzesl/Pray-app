@@ -1,6 +1,7 @@
 package com.example.prayer
 
 import com.example.data.AlarmPreferencesRepository
+import com.example.model.AlarmTimeCalculator
 import com.example.model.DailyPrayerTimings
 import com.example.model.LocationSettings
 import com.example.model.PrayerAlarmConfig
@@ -124,6 +125,20 @@ class PrayerTimesRepository(
 
             val nextAlarmDateTime = if (isTodayAlarmPassed) tomorrowAlarmDateTime else todayAlarmDateTime
 
+            val iqamahOffset = config.iqamahAlarmOffsetFromAdhan
+            val nextIqamahAlarm = if (config.iqamahEnabled) {
+                AlarmTimeCalculator.nextOccurrence(
+                    todayDate = todayTimings.date,
+                    todayAdhan = todayAdhan,
+                    tomorrowDate = tomorrowTimings.date,
+                    tomorrowAdhan = tomorrowAdhan,
+                    offsetMinutes = iqamahOffset,
+                    now = now,
+                )
+            } else {
+                null
+            }
+
             PrayerTimelineItem(
                 prayerType = prayerType,
                 adhanTime = todayAdhan,
@@ -133,6 +148,12 @@ class PrayerTimesRepository(
                 isTodayAdhanPassed = LocalDateTime.of(todayTimings.date, todayAdhan).isBefore(now),
                 isNextAlarm = false,
                 config = config,
+                displayIqamahAlarmTime = if (config.iqamahEnabled) {
+                    todayAdhan.plusMinutes(iqamahOffset.toLong())
+                } else {
+                    null
+                },
+                nextIqamahAlarmDateTime = nextIqamahAlarm,
             )
         }
 

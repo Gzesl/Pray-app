@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.model.AlarmKind
 import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerType
 import com.example.ui.theme.AmoledBlack
@@ -143,6 +144,7 @@ class AlarmRingingActivity : ComponentActivity() {
             0,
         ) ?: 0
         val isTest = intent?.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, false) ?: false
+        val kind = AlarmKind.fromId(intent?.getStringExtra(PrayerAlarmScheduler.EXTRA_ALARM_KIND))
 
         setContent {
             DailyPrayerAlarmTheme {
@@ -150,6 +152,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     prayerType = prayerType,
                     customLabel = customLabel,
                     offsetMinutes = offsetMinutes,
+                    kind = kind,
                     snoozeDuration = snoozeDuration,
                     canSnooze = !isTest && snoozeCount < snoozeMax,
                     isTest = isTest,
@@ -179,6 +182,7 @@ private fun AlarmRingingScreen(
     prayerType: PrayerType,
     customLabel: String,
     offsetMinutes: Int,
+    kind: AlarmKind,
     snoozeDuration: Int,
     canSnooze: Boolean,
     isTest: Boolean,
@@ -238,10 +242,16 @@ private fun AlarmRingingScreen(
                     modifier = Modifier.size(32.dp),
                 )
                 Text(
-                    text = if (isTest) {
-                        stringResource(R.string.ringing_test_subtitle)
-                    } else {
-                        stringResource(
+                    text = when {
+                        isTest -> stringResource(R.string.ringing_test_subtitle)
+                        kind == AlarmKind.IQAMAH && offsetMinutes > 0 -> stringResource(
+                            R.string.ringing_before_iqamah,
+                            prayerType.arabicName,
+                            offsetMinutes,
+                        )
+                        kind == AlarmKind.IQAMAH ->
+                            stringResource(R.string.ringing_at_iqamah, prayerType.arabicName)
+                        else -> stringResource(
                             R.string.ringing_before_adhan,
                             prayerType.arabicName,
                             abs(offsetMinutes),
