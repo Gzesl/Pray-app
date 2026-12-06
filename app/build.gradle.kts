@@ -16,9 +16,9 @@ android {
     applicationId = "com.aistudio.prayeralarm.qalbwk"
     minSdk = 26
     targetSdk = 35
-    // CI passes -PappVersionCode=<run_number> -PappVersionName=1.1.<run_number>
-    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 2
-    versionName = providers.gradleProperty("appVersionName").orNull ?: "1.1"
+    // CI passes -PappVersionCode=<run_number> -PappVersionName=1.2.<run_number>
+    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 3
+    versionName = providers.gradleProperty("appVersionName").orNull ?: "1.2"
 
     // Public "owner/repo" whose GitHub Releases the in-app updater checks (no token needed).
     // Order: -PupdateRepo (CI passes github.repository) -> git remote "origin" -> fallback.

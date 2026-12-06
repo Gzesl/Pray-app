@@ -21,6 +21,9 @@ enum class PrayerType(
     /** Distinct alarm id so the pre-Iqamah alarm never replaces the Adhan alarm. */
     val iqamahAlarmRequestCode: Int get() = alarmRequestCode + 100
 
+    /** Distinct alarm id for playing the Adhan exactly at prayer time. */
+    val adhanCallRequestCode: Int get() = alarmRequestCode + 200
+
     companion object {
         fun fromId(id: String?): PrayerType =
             entries.firstOrNull { it.id == id } ?: FAJR
@@ -44,7 +47,37 @@ data class PrayerAlarmConfig(
     /** How many minutes BEFORE Iqamah the second ring fires (0 = at Iqamah). */
     val iqamahReminderMinutes: Int = DEFAULT_IQAMAH_REMINDER_MINUTES,
     val iqamahLabel: String = DEFAULT_IQAMAH_LABEL,
+    /** Sound of the main (pre-Adhan / at-Adhan) reminder: alarm tone or the Adhan audio. */
+    val reminderSound: AlertSound = AlertSound.TONE,
+    /** Separately play the Adhan exactly when the prayer time enters. */
+    val adhanCallEnabled: Boolean = false,
 ) {
+    /** The timing fields that quick profiles switch in one tap. */
+    fun toTiming(): ProfilePrayerTiming = ProfilePrayerTiming(
+        offsetMinutes = offsetMinutes,
+        iqamahEnabled = iqamahEnabled,
+        iqamahDelayMinutes = iqamahDelayMinutes,
+        iqamahReminderMinutes = iqamahReminderMinutes,
+    )
+
+    fun withTiming(timing: ProfilePrayerTiming): PrayerAlarmConfig = copy(
+        offsetMinutes = timing.offsetMinutes,
+        iqamahEnabled = timing.iqamahEnabled,
+        iqamahDelayMinutes = timing.iqamahDelayMinutes,
+        iqamahReminderMinutes = timing.iqamahReminderMinutes.coerceIn(0, timing.iqamahDelayMinutes),
+    )
+
+    /**
+     * The main alarm plays the Adhan when chosen as its sound, or when it rings exactly at Adhan
+     * time while "play Adhan at prayer time" is on (merged so the two never overlap).
+     */
+    val mainAlarmPlaysAdhan: Boolean
+        get() = reminderSound == AlertSound.ADHAN || (offsetMinutes == 0 && adhanCallEnabled)
+
+    /** A separate at-prayer-time Adhan alarm is only needed when the main alarm is not at Adhan. */
+    val needsSeparateAdhanCall: Boolean
+        get() = adhanCallEnabled && offsetMinutes != 0
+
     /** Offset of the pre-Iqamah ring relative to Adhan, always >= 0. */
     val iqamahAlarmOffsetFromAdhan: Int
         get() = (iqamahDelayMinutes - iqamahReminderMinutes).coerceAtLeast(0)
@@ -57,10 +90,23 @@ data class PrayerAlarmConfig(
     }
 }
 
-/** Which of a prayer's two alarms is firing. */
+enum class AlertSound(val id: String) {
+    TONE("tone"),
+    ADHAN("adhan");
+
+    companion object {
+        fun fromId(id: String?): AlertSound = entries.firstOrNull { it.id == id } ?: TONE
+    }
+}
+
+/** Which of a prayer's alarms is firing. */
 enum class AlarmKind(val id: String) {
+    /** Main reminder: Adhan time + "التنبيه قبل الأذان" offset. */
     ADHAN("adhan"),
-    IQAMAH("iqamah");
+    /** Second ring before Iqamah. */
+    IQAMAH("iqamah"),
+    /** Adhan audio played exactly at prayer time. */
+    ADHAN_CALL("adhan_call");
 
     companion object {
         fun fromId(id: String?): AlarmKind = entries.firstOrNull { it.id == id } ?: ADHAN
@@ -174,4 +220,44 @@ data class AppSettingsSnapshot(
     val configs: Map<PrayerType, PrayerAlarmConfig>,
     val lastSyncedDate: LocalDate?,
     val lastScheduledAtMillis: Long,
+    val activeProfileId: String = QuickProfiles.NORMAL,
 )
+
+/** Per-prayer timing switched by a quick profile ("الأوضاع السريعة"). */
+data class ProfilePrayerTiming(
+    val offsetMinutes: Int,
+    val iqamahEnabled: Boolean,
+    val iqamahDelayMinutes: Int,
+    val iqamahReminderMinutes: Int,
+)
+
+data class QuickProfile(
+    val id: String,
+    val name: String,
+    val timings: Map<PrayerType, ProfilePrayerTiming>,
+)
+
+object QuickProfiles {
+    const val NORMAL = "normal"
+    const val TRAVEL = "travel"
+    const val CUSTOM = "custom"
+    val ORDER = listOf(NORMAL, TRAVEL, CUSTOM)
+
+    fun defaultName(id: String): String = when (id) {
+        NORMAL -> "الوضع المعتاد"
+        TRAVEL -> "سفر / طريق"
+        else -> "وضع مخصص"
+    }
+
+    /**
+     * First-use content of a profile: "normal" and "custom" start from the current settings;
+     * "travel" keeps the current pre-Adhan reminder but turns the mosque Iqamah alert off.
+     */
+    fun seed(id: String, current: Map<PrayerType, PrayerAlarmConfig>): QuickProfile {
+        val timings = PrayerType.entries.associateWith { prayer ->
+            val base = (current[prayer] ?: PrayerAlarmConfig(prayer)).toTiming()
+            if (id == TRAVEL) base.copy(iqamahEnabled = false) else base
+        }
+        return QuickProfile(id, defaultName(id), timings)
+    }
+}

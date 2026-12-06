@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -10,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AlertSound
 import com.example.model.AppSettingsSnapshot
 import com.example.model.CityOption
 import com.example.model.DailyPrayerTimings
@@ -18,6 +20,8 @@ import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerTimeSource
 import com.example.model.PrayerType
 import com.example.model.PresetCities
+import com.example.model.QuickProfile
+import com.example.model.QuickProfiles
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -42,6 +46,8 @@ class AlarmPreferencesRepository(private val context: Context) {
         val LAST_SYNCED_DATE = stringPreferencesKey("last_synced_date")
         val LAST_SCHEDULED_AT = longPreferencesKey("last_scheduled_at")
         val TIMINGS_CACHE_JSON = stringPreferencesKey("timings_cache_json")
+        val ACTIVE_PROFILE = stringPreferencesKey("active_profile")
+        val PROFILES_JSON = stringPreferencesKey("profiles_json")
 
         fun enabled(prayer: PrayerType) = booleanPreferencesKey("prayer_${prayer.id}_enabled")
         fun offset(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_offset")
@@ -55,6 +61,8 @@ class AlarmPreferencesRepository(private val context: Context) {
         fun iqamahDelay(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_iqamah_delay")
         fun iqamahReminder(prayer: PrayerType) = intPreferencesKey("prayer_${prayer.id}_iqamah_reminder")
         fun iqamahLabel(prayer: PrayerType) = stringPreferencesKey("prayer_${prayer.id}_iqamah_label")
+        fun reminderSound(prayer: PrayerType) = stringPreferencesKey("prayer_${prayer.id}_reminder_sound")
+        fun adhanCall(prayer: PrayerType) = booleanPreferencesKey("prayer_${prayer.id}_adhan_call")
     }
 
     val settingsFlow: Flow<AppSettingsSnapshot> = context.prayerAlarmDataStore.data.map { prefs ->
@@ -65,24 +73,104 @@ class AlarmPreferencesRepository(private val context: Context) {
         mapSnapshot(context.prayerAlarmDataStore.data.first())
 
     suspend fun updatePrayerConfig(config: PrayerAlarmConfig) {
+        context.prayerAlarmDataStore.edit { prefs -> writeConfig(prefs, config) }
+    }
+
+    private fun writeConfig(prefs: MutablePreferences, config: PrayerAlarmConfig) {
         val p = config.prayerType
-        context.prayerAlarmDataStore.edit { prefs ->
-            prefs[Keys.enabled(p)] = config.enabled
-            prefs[Keys.offset(p)] = config.offsetMinutes
-            prefs[Keys.label(p)] = config.customLabel
-            prefs[Keys.vibration(p)] = config.vibrationEnabled
-            if (config.soundUriString != null) {
-                prefs[Keys.soundUri(p)] = config.soundUriString
+        prefs[Keys.enabled(p)] = config.enabled
+        prefs[Keys.offset(p)] = config.offsetMinutes
+        prefs[Keys.label(p)] = config.customLabel
+        prefs[Keys.vibration(p)] = config.vibrationEnabled
+        if (config.soundUriString != null) {
+            prefs[Keys.soundUri(p)] = config.soundUriString
+        } else {
+            prefs.remove(Keys.soundUri(p))
+        }
+        prefs[Keys.soundTitle(p)] = config.soundTitle
+        prefs[Keys.snoozeDuration(p)] = config.snoozeDurationMinutes
+        prefs[Keys.snoozeMaxCount(p)] = config.snoozeMaxCount
+        prefs[Keys.iqamahEnabled(p)] = config.iqamahEnabled
+        prefs[Keys.iqamahDelay(p)] = config.iqamahDelayMinutes
+        prefs[Keys.iqamahReminder(p)] = config.iqamahReminderMinutes
+        prefs[Keys.iqamahLabel(p)] = config.iqamahLabel
+        prefs[Keys.reminderSound(p)] = config.reminderSound.id
+        prefs[Keys.adhanCall(p)] = config.adhanCallEnabled
+    }
+
+    // ---- Quick profiles ("الأوضاع السريعة") ----
+
+    /** All profiles; missing ones are seeded, and the active one mirrors the live settings. */
+    suspend fun getProfiles(): Map<String, QuickProfile> =
+        profilesFrom(context.prayerAlarmDataStore.data.first())
+
+    private fun profilesFrom(prefs: Preferences): Map<String, QuickProfile> {
+        val snapshot = mapSnapshot(prefs)
+        val stored = prefs[Keys.PROFILES_JSON]
+            ?.let { runCatching { SettingsBackupCodec.decodeProfiles(JSONObject(it)) }.getOrNull() }
+            .orEmpty()
+        return QuickProfiles.ORDER.associateWith { id ->
+            val profile = stored[id] ?: QuickProfiles.seed(id, snapshot.configs)
+            if (id == snapshot.activeProfileId) {
+                profile.copy(timings = snapshot.configs.mapValues { it.value.toTiming() })
             } else {
-                prefs.remove(Keys.soundUri(p))
+                // Fill prayers missing from older stored profiles
+                profile.copy(
+                    timings = PrayerType.entries.associateWith { prayer ->
+                        profile.timings[prayer]
+                            ?: (snapshot.configs[prayer] ?: PrayerAlarmConfig(prayer)).toTiming()
+                    },
+                )
             }
-            prefs[Keys.soundTitle(p)] = config.soundTitle
-            prefs[Keys.snoozeDuration(p)] = config.snoozeDurationMinutes
-            prefs[Keys.snoozeMaxCount(p)] = config.snoozeMaxCount
-            prefs[Keys.iqamahEnabled(p)] = config.iqamahEnabled
-            prefs[Keys.iqamahDelay(p)] = config.iqamahDelayMinutes
-            prefs[Keys.iqamahReminder(p)] = config.iqamahReminderMinutes
-            prefs[Keys.iqamahLabel(p)] = config.iqamahLabel
+        }
+    }
+
+    /**
+     * Switches every prayer's timing to [profileId] in one step. The current timings are first
+     * saved into the profile being left, so per-profile tweaks are kept.
+     */
+    suspend fun applyProfile(profileId: String) {
+        if (profileId !in QuickProfiles.ORDER) return
+        context.prayerAlarmDataStore.edit { prefs ->
+            val profiles = profilesFrom(prefs) // includes the active profile's live timings
+            val target = profiles.getValue(profileId)
+            val snapshot = mapSnapshot(prefs)
+            snapshot.configs.values.forEach { config ->
+                target.timings[config.prayerType]?.let { writeConfig(prefs, config.withTiming(it)) }
+            }
+            prefs[Keys.PROFILES_JSON] = SettingsBackupCodec.encodeProfiles(profiles).toString()
+            prefs[Keys.ACTIVE_PROFILE] = profileId
+        }
+    }
+
+    // ---- Backup / restore ----
+
+    suspend fun exportBackup(): SettingsBackup {
+        val prefs = context.prayerAlarmDataStore.data.first()
+        val snapshot = mapSnapshot(prefs)
+        return SettingsBackup(
+            location = snapshot.location,
+            configs = snapshot.configs,
+            profiles = profilesFrom(prefs),
+            activeProfileId = snapshot.activeProfileId,
+        )
+    }
+
+    suspend fun importBackup(backup: SettingsBackup) {
+        context.prayerAlarmDataStore.edit { prefs ->
+            backup.configs.values.forEach { writeConfig(prefs, it) }
+            val loc = backup.location
+            prefs[Keys.IS_GPS_MODE] = loc.isGpsMode
+            prefs[Keys.CITY_ID] = loc.selectedCityId
+            prefs[Keys.CITY_NAME_AR] = loc.cityNameArabic
+            prefs[Keys.LATITUDE] = loc.latitude
+            prefs[Keys.LONGITUDE] = loc.longitude
+            prefs[Keys.TIMEZONE_ID] = loc.timeZoneId
+            prefs.remove(Keys.TIMINGS_CACHE_JSON)
+            if (backup.profiles.isNotEmpty()) {
+                prefs[Keys.PROFILES_JSON] = SettingsBackupCodec.encodeProfiles(backup.profiles).toString()
+            }
+            prefs[Keys.ACTIVE_PROFILE] = backup.activeProfileId
         }
     }
 
@@ -213,6 +301,8 @@ class AlarmPreferencesRepository(private val context: Context) {
                 iqamahReminderMinutes = prefs[Keys.iqamahReminder(prayer)]
                     ?: PrayerAlarmConfig.DEFAULT_IQAMAH_REMINDER_MINUTES,
                 iqamahLabel = prefs[Keys.iqamahLabel(prayer)] ?: PrayerAlarmConfig.DEFAULT_IQAMAH_LABEL,
+                reminderSound = AlertSound.fromId(prefs[Keys.reminderSound(prayer)]),
+                adhanCallEnabled = prefs[Keys.adhanCall(prayer)] ?: false,
             )
         }
 
@@ -225,6 +315,8 @@ class AlarmPreferencesRepository(private val context: Context) {
             configs = configs,
             lastSyncedDate = lastSynced,
             lastScheduledAtMillis = prefs[Keys.LAST_SCHEDULED_AT] ?: 0L,
+            activeProfileId = prefs[Keys.ACTIVE_PROFILE]?.takeIf { it in QuickProfiles.ORDER }
+                ?: QuickProfiles.NORMAL,
         )
     }
 

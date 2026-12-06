@@ -15,6 +15,14 @@ import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerTimeSource
 import com.example.model.PrayerTimelineItem
 import com.example.model.PrayerType
+import com.example.model.QuickProfiles
+import com.example.audio.AdhanAudioStore
+import com.example.data.InvalidBackupException
+import com.example.data.SettingsBackupCodec
+import com.example.BuildConfig
+import com.example.R
+import android.net.Uri
+import android.widget.Toast
 import com.example.prayer.PrayerTimesRepository
 import com.example.prayer.UmmAlQuraCalculator
 import com.google.android.gms.location.LocationServices
@@ -54,6 +62,8 @@ data class MainUiState(
         batteryUnrestricted = true,
     ),
     val statusBannerMessage: String? = null,
+    val activeProfileId: String = QuickProfiles.NORMAL,
+    val adhanAudioName: String? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastObservedDate: LocalDate = LocalDate.now()
 
     init {
+        _uiState.update { it.copy(adhanAudioName = AdhanAudioStore.displayName(application)) }
         refreshPermissions()
         observeSettingsAndStartClock()
         refreshAndReschedule(forceRefreshOnline = false)
@@ -79,7 +90,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefsRepo.settingsFlow.collect { snapshot ->
                 activeZoneId = runCatching { ZoneId.of(snapshot.location.timeZoneId) }
                     .getOrElse { ZoneId.systemDefault() }
-                _uiState.update { it.copy(location = snapshot.location) }
+                _uiState.update {
+                    it.copy(location = snapshot.location, activeProfileId = snapshot.activeProfileId)
+                }
             }
         }
 
@@ -147,6 +160,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    // ---- Quick profiles ----
+
+    fun applyProfile(profileId: String) {
+        viewModelScope.launch {
+            prefsRepo.applyProfile(profileId)
+            refreshAndReschedule(forceRefreshOnline = false)
+            toast(getApplication<Application>().getString(R.string.profile_applied, QuickProfiles.defaultName(profileId)))
+        }
+    }
+
+    // ---- Settings backup ----
+
+    fun exportSettings(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = runCatching {
+                val json = SettingsBackupCodec.encode(prefsRepo.exportBackup(), BuildConfig.VERSION_NAME)
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) }
+                        ?: error("cannot open")
+                }
+            }.isSuccess
+            toast(app.getString(if (ok) R.string.backup_export_done else R.string.backup_export_failed))
+        }
+    }
+
+    fun importSettings(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val result = runCatching {
+                val json = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = input.readBytes()
+                        require(bytes.size <= 1_000_000) { "too large" }
+                        String(bytes)
+                    } ?: error("cannot open")
+                }
+                prefsRepo.importBackup(SettingsBackupCodec.decode(json))
+            }
+            if (result.isSuccess) {
+                refreshAndReschedule(forceRefreshOnline = false)
+                toast(app.getString(R.string.backup_import_done))
+            } else {
+                val invalid = result.exceptionOrNull() is InvalidBackupException
+                toast(app.getString(if (invalid) R.string.backup_import_invalid else R.string.backup_import_failed))
+            }
+        }
+    }
+
+    // ---- Adhan audio ----
+
+    fun setAdhanAudio(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val name = runCatching { withContext(Dispatchers.IO) { AdhanAudioStore.importFrom(app, uri) } }
+                .getOrNull()
+            _uiState.update { it.copy(adhanAudioName = AdhanAudioStore.displayName(app)) }
+            toast(app.getString(if (name != null) R.string.adhan_audio_saved else R.string.adhan_audio_failed))
+        }
+    }
+
+    fun clearAdhanAudio() {
+        val app = getApplication<Application>()
+        AdhanAudioStore.clear(app)
+        _uiState.update { it.copy(adhanAudioName = null) }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
     }
 
     fun togglePrayerEnabled(prayerType: PrayerType, enabled: Boolean) {

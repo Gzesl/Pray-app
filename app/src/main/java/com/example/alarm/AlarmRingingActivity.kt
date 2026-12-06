@@ -145,6 +145,7 @@ class AlarmRingingActivity : ComponentActivity() {
         ) ?: 0
         val isTest = intent?.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, false) ?: false
         val kind = AlarmKind.fromId(intent?.getStringExtra(PrayerAlarmScheduler.EXTRA_ALARM_KIND))
+        val eventTimeMillis = intent?.getLongExtra(PrayerAlarmScheduler.EXTRA_EVENT_TIME_MILLIS, 0L) ?: 0L
 
         setContent {
             DailyPrayerAlarmTheme {
@@ -153,8 +154,9 @@ class AlarmRingingActivity : ComponentActivity() {
                     customLabel = customLabel,
                     offsetMinutes = offsetMinutes,
                     kind = kind,
+                    eventTimeMillis = if (isTest) 0L else eventTimeMillis,
                     snoozeDuration = snoozeDuration,
-                    canSnooze = !isTest && snoozeCount < snoozeMax,
+                    canSnooze = !isTest && kind != AlarmKind.ADHAN_CALL && snoozeCount < snoozeMax,
                     isTest = isTest,
                     onDismiss = {
                         sendServiceAction(AlarmRingingService.ACTION_DISMISS)
@@ -183,6 +185,7 @@ private fun AlarmRingingScreen(
     customLabel: String,
     offsetMinutes: Int,
     kind: AlarmKind,
+    eventTimeMillis: Long,
     snoozeDuration: Int,
     canSnooze: Boolean,
     isTest: Boolean,
@@ -244,6 +247,8 @@ private fun AlarmRingingScreen(
                 Text(
                     text = when {
                         isTest -> stringResource(R.string.ringing_test_subtitle)
+                        kind == AlarmKind.ADHAN_CALL ->
+                            stringResource(R.string.ringing_adhan_call, prayerType.arabicName)
                         kind == AlarmKind.IQAMAH && offsetMinutes > 0 -> stringResource(
                             R.string.ringing_before_iqamah,
                             prayerType.arabicName,
@@ -261,6 +266,29 @@ private fun AlarmRingingScreen(
                     color = EmeraldPulse,
                     textAlign = TextAlign.Center,
                 )
+
+                // Live time left until the Adhan / Iqamah moment
+                if (eventTimeMillis > 0L) {
+                    val nowMillis = remember(currentTime) { System.currentTimeMillis() }
+                    val isIqamah = kind == AlarmKind.IQAMAH
+                    Text(
+                        text = if (eventTimeMillis > nowMillis) {
+                            stringResource(
+                                if (isIqamah) R.string.remaining_to_iqamah else R.string.remaining_to_adhan,
+                                RemainingTimeFormatter.clock(eventTimeMillis, nowMillis),
+                                prayerType.arabicName,
+                            )
+                        } else if (isIqamah) {
+                            stringResource(R.string.ringing_at_iqamah, prayerType.arabicName)
+                        } else {
+                            stringResource(R.string.ringing_adhan_call, prayerType.arabicName)
+                        },
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = ChronometerGold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("ringing_remaining_text"),
+                    )
+                }
             }
 
             // Center Chronometer Halo + Current Time + Reminder Label

@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onTestAlarmClick = { mainViewModel.triggerTestAlarm() },
+                            onApplyProfile = { id -> mainViewModel.applyProfile(id) },
                         )
                     }
 
@@ -142,6 +143,10 @@ class MainActivity : ComponentActivity() {
                             onCheckForUpdate = { updateViewModel.checkForUpdate(autoUpdate = true) },
                             onStartUpdate = { updateViewModel.startUpdate() },
                             onInstallUpdate = { updateViewModel.installAgain() },
+                            onPickAdhanAudio = { uri -> mainViewModel.setAdhanAudio(uri) },
+                            onClearAdhanAudio = { mainViewModel.clearAdhanAudio() },
+                            onExportSettings = { uri -> mainViewModel.exportSettings(uri) },
+                            onImportSettings = { uri -> mainViewModel.importSettings(uri) },
                         )
                     }
                 }
@@ -161,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 editingConfig?.let { config ->
                     PrayerConfigSheet(
                         initialConfig = config,
+                        hasAdhanAudio = uiState.adhanAudioName != null,
                         onDismiss = { editingConfig = null },
                         onSave = { updated ->
                             mainViewModel.savePrayerConfig(updated)

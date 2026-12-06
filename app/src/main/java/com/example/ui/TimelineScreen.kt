@@ -59,6 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.QuickProfiles
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
 import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerTimelineItem
 import com.example.model.PrayerType
@@ -91,6 +94,7 @@ fun TimelineScreen(
     onRefreshClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onTestAlarmClick: () -> Unit,
+    onApplyProfile: (String) -> Unit = {},
 ) {
     val hasPermissionIssue = !uiState.permissionStatus.exactAlarmsGranted ||
         !uiState.permissionStatus.notificationsGranted ||
@@ -129,6 +133,14 @@ fun TimelineScreen(
                         .testTag("prayer_timeline_list"),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
+                    item(key = "quick_profiles") {
+                        QuickProfilesRow(
+                            activeProfileId = uiState.activeProfileId,
+                            onApplyProfile = onApplyProfile,
+                        )
+                        HorizontalDivider(color = HairlineDivider, thickness = 1.dp)
+                    }
+
                     if (hasPermissionIssue) {
                         item(key = "permission_warning") {
                             OneUiReliabilityBanner(onOpenSettings = onOpenSettings)
@@ -698,3 +710,50 @@ private fun TimelineFooterBar(
 private fun formatTime(time: LocalTime): String = rememberOrFormat(time)
 
 private fun rememberOrFormat(time: LocalTime): String = time.format(TIME_24H_FORMATTER)
+
+/** One-tap switch between saved timing profiles ("الأوضاع السريعة"). */
+@Composable
+private fun QuickProfilesRow(
+    activeProfileId: String,
+    onApplyProfile: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.quick_profiles_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = SageSecondary,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickProfiles.ORDER.forEach { id ->
+                val selected = id == activeProfileId
+                FilterChip(
+                    selected = selected,
+                    onClick = { if (!selected) onApplyProfile(id) },
+                    label = {
+                        Text(
+                            text = QuickProfiles.defaultName(id),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                    modifier = Modifier.testTag("profile_chip_$id"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ChronometerGoldDim,
+                        selectedLabelColor = ChronometerGold,
+                        labelColor = AlabasterPrimary,
+                        containerColor = ElevatedSlate,
+                    ),
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.quick_profiles_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedSlate,
+        )
+    }
+}

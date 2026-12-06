@@ -91,6 +91,10 @@ fun SettingsScreen(
     onCheckForUpdate: () -> Unit,
     onStartUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onPickAdhanAudio: (Uri) -> Unit = {},
+    onClearAdhanAudio: () -> Unit = {},
+    onExportSettings: (Uri) -> Unit = {},
+    onImportSettings: (Uri) -> Unit = {},
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
@@ -109,6 +113,16 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
         onRefreshPermissions()
+    }
+
+    val adhanPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onPickAdhanAudio)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(onExportSettings) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onImportSettings)
     }
 
     Scaffold(
@@ -171,6 +185,31 @@ fun SettingsScreen(
                             onCheckForUpdate = onCheckForUpdate,
                             onStartUpdate = onStartUpdate,
                             onInstallUpdate = onInstallUpdate,
+                        )
+                        HorizontalDivider(color = HairlineDivider)
+                    }
+
+                    // Adhan audio used by "الأذان" sound options
+                    item(key = "adhan_audio_section") {
+                        SectionTitle(stringResource(R.string.adhan_audio_section))
+                        AdhanAudioSectionContent(
+                            adhanAudioName = uiState.adhanAudioName,
+                            onPick = { adhanPicker.launch(arrayOf("audio/*")) },
+                            onClear = onClearAdhanAudio,
+                        )
+                        HorizontalDivider(color = HairlineDivider)
+                    }
+
+                    // Settings backup & restore (JSON)
+                    item(key = "backup_section") {
+                        SectionTitle(stringResource(R.string.backup_section))
+                        BackupSectionContent(
+                            onExport = {
+                                exportLauncher.launch("prayer-alarm-settings-${java.time.LocalDate.now()}.json")
+                            },
+                            onImport = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                            },
                         )
                         HorizontalDivider(color = HairlineDivider)
                     }

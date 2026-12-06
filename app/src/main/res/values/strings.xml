@@ -119,4 +119,45 @@
     <string name="iqamah_alarm_time_label">تنبيه الإقامة</string>
     <string name="ringing_before_iqamah">قبل إقامة %1$s بـ %2$d دقيقة</string>
     <string name="ringing_at_iqamah">حان وقت إقامة صلاة %1$s</string>
+
+    <!-- Quick profiles -->
+    <string name="quick_profiles_title">الأوضاع السريعة</string>
+    <string name="quick_profiles_hint">يحفظ كل وضع توقيت التنبيه قبل الأذان والإقامة لكل صلاة، وتُحفظ تعديلاتك في الوضع النشط</string>
+    <string name="profile_applied">تم تفعيل: %1$s</string>
+
+    <!-- Remaining time -->
+    <string name="remaining_minutes">%1$d دقيقة</string>
+    <string name="remaining_to_adhan">متبقٍ %1$s على أذان %2$s</string>
+    <string name="remaining_to_iqamah">متبقٍ %1$s على إقامة %2$s</string>
+    <string name="ringing_adhan_call">حان الآن وقت أذان %1$s</string>
+
+    <!-- Adhan audio -->
+    <string name="adhan_audio_section">صوت الأذان</string>
+    <string name="adhan_audio_desc">اختر تسجيلاً صوتياً للأذان من جهازك (مرة واحدة)، ليُستخدم عند اختيار «الأذان» كصوت للتنبيه</string>
+    <string name="adhan_audio_current">الملف الحالي: %1$s</string>
+    <string name="adhan_audio_none">لم يتم اختيار ملف الأذان بعد</string>
+    <string name="adhan_audio_pick">اختيار ملف الأذان</string>
+    <string name="adhan_audio_preview">تجربة</string>
+    <string name="adhan_audio_stop">إيقاف</string>
+    <string name="adhan_audio_remove">حذف</string>
+    <string name="adhan_audio_saved">تم حفظ ملف الأذان</string>
+    <string name="adhan_audio_failed">تعذر حفظ الملف، اختر ملفاً صوتياً صالحاً (حتى 30 ميغابايت)</string>
+    <string name="main_alert_sound_label">صوت التنبيه الرئيسي</string>
+    <string name="sound_option_tone">نغمة المنبه</string>
+    <string name="sound_option_adhan">الأذان</string>
+    <string name="adhan_call_label">تشغيل الأذان عند دخول الوقت</string>
+    <string name="adhan_call_desc">تنبيه مستقل يشغّل الأذان مرة واحدة عند وقت الصلاة تماماً</string>
+    <string name="adhan_audio_missing_hint">لم يتم اختيار ملف الأذان؛ ستُستخدم نغمة المنبه حتى تختاره من الإعدادات ← صوت الأذان</string>
+    <string name="iqamah_uses_tone_note">تنبيه الإقامة يستخدم نغمة المنبه دائماً حتى لا يتداخل مع الأذان</string>
+
+    <!-- Backup -->
+    <string name="backup_section">النسخ الاحتياطي للإعدادات</string>
+    <string name="backup_desc">احفظ إعدادات المنبهات والعبارات والأوضاع السريعة والمدينة في ملف JSON، واسترجعها بعد إعادة التثبيت أو على جهاز آخر. ملف الأذان والنغمات المخصصة لا تُنقل، فأعد اختيارها بعد الاستعادة.</string>
+    <string name="backup_export">تصدير</string>
+    <string name="backup_import">استيراد</string>
+    <string name="backup_export_done">تم حفظ النسخة الاحتياطية</string>
+    <string name="backup_export_failed">تعذر حفظ النسخة الاحتياطية</string>
+    <string name="backup_import_done">تمت استعادة الإعدادات وإعادة جدولة المنبهات</string>
+    <string name="backup_import_invalid">الملف ليس نسخة احتياطية صالحة لهذا التطبيق</string>
+    <string name="backup_import_failed">تعذر قراءة الملف</string>
 </resources>

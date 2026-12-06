@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -16,6 +17,8 @@ import androidx.work.WorkManager
 import com.example.MainActivity
 import com.example.data.AlarmPreferencesRepository
 import com.example.model.AlarmKind
+import com.example.model.AlarmTimeCalculator
+import com.example.model.AlertSound
 import com.example.model.PrayerAlarmConfig
 import com.example.model.PrayerTimelineItem
 import com.example.model.PrayerType
@@ -66,20 +69,18 @@ class PrayerAlarmScheduler(
             now = now,
         )
 
+        val millisOf = { t: LocalDateTime -> t.atZone(zoneId).toInstant().toEpochMilli() }
         timeline.forEach { item ->
             val prayer = item.prayerType
             val config = item.config
 
             // 1) Main alarm: Adhan time + "التنبيه قبل الأذان" offset
             if (config.enabled) {
+                val adhanAt = item.nextAlarmDateTime.minusMinutes(config.offsetMinutes.toLong())
                 scheduleExactPrayerAlarm(
                     requestCode = prayer.alarmRequestCode,
-                    triggerAtMillis = item.nextAlarmDateTime.atZone(zoneId).toInstant().toEpochMilli(),
-                    prayerType = prayer,
-                    config = config,
-                    kind = AlarmKind.ADHAN,
-                    snoozeCount = 0,
-                    isTest = false,
+                    triggerAtMillis = millisOf(item.nextAlarmDateTime),
+                    extras = alarmExtras(config, AlarmKind.ADHAN, eventTimeMillis = millisOf(adhanAt)),
                 )
             } else {
                 cancelAlarm(prayer.alarmRequestCode)
@@ -88,17 +89,33 @@ class PrayerAlarmScheduler(
             // 2) Independent second alarm: "التنبيه قبل الإقامة" (own request code)
             val iqamahAt = item.nextIqamahAlarmDateTime
             if (config.enabled && config.iqamahEnabled && iqamahAt != null) {
+                val iqamahTime = iqamahAt.plusMinutes(config.iqamahReminderMinutes.toLong())
                 scheduleExactPrayerAlarm(
                     requestCode = prayer.iqamahAlarmRequestCode,
-                    triggerAtMillis = iqamahAt.atZone(zoneId).toInstant().toEpochMilli(),
-                    prayerType = prayer,
-                    config = config,
-                    kind = AlarmKind.IQAMAH,
-                    snoozeCount = 0,
-                    isTest = false,
+                    triggerAtMillis = millisOf(iqamahAt),
+                    extras = alarmExtras(config, AlarmKind.IQAMAH, eventTimeMillis = millisOf(iqamahTime)),
                 )
             } else {
                 cancelAlarm(prayer.iqamahAlarmRequestCode)
+            }
+
+            // 3) Adhan audio exactly at prayer time (only when the main alarm is not already there)
+            if (config.enabled && config.needsSeparateAdhanCall) {
+                val adhanCallAt = AlarmTimeCalculator.nextOccurrence(
+                    todayDate = todayTimings.date,
+                    todayAdhan = todayTimings.timeFor(prayer),
+                    tomorrowDate = tomorrowTimings.date,
+                    tomorrowAdhan = tomorrowTimings.timeFor(prayer),
+                    offsetMinutes = 0,
+                    now = now,
+                )
+                scheduleExactPrayerAlarm(
+                    requestCode = prayer.adhanCallRequestCode,
+                    triggerAtMillis = millisOf(adhanCallAt),
+                    extras = alarmExtras(config, AlarmKind.ADHAN_CALL, eventTimeMillis = millisOf(adhanCallAt)),
+                )
+            } else {
+                cancelAlarm(prayer.adhanCallRequestCode)
             }
         }
 
@@ -108,30 +125,32 @@ class PrayerAlarmScheduler(
         return timeline
     }
 
+    /** Re-schedules the ringing alarm (same label, sound, kind, event time) after the snooze delay. */
     fun scheduleSnoozeAlarm(
+        ringingExtras: Bundle,
         prayerType: PrayerType,
-        config: PrayerAlarmConfig,
+        kind: AlarmKind,
+        snoozeMinutes: Int,
         nextSnoozeCount: Int,
-        kind: AlarmKind = AlarmKind.ADHAN,
     ) {
         val triggerAtMillis = System.currentTimeMillis() +
-            TimeUnit.MINUTES.toMillis(config.snoozeDurationMinutes.coerceAtLeast(1).toLong())
+            TimeUnit.MINUTES.toMillis(snoozeMinutes.coerceAtLeast(1).toLong())
         val base = if (kind == AlarmKind.IQAMAH) IQAMAH_SNOOZE_REQUEST_CODE_BASE else SNOOZE_REQUEST_CODE_BASE
+        val extras = Bundle(ringingExtras).apply {
+            putInt(EXTRA_SNOOZE_CURRENT_COUNT, nextSnoozeCount)
+            putBoolean(EXTRA_IS_TEST, false)
+        }
         scheduleExactPrayerAlarm(
             requestCode = base + prayerType.ordinal,
             triggerAtMillis = triggerAtMillis,
-            prayerType = prayerType,
-            config = config,
-            kind = kind,
-            snoozeCount = nextSnoozeCount,
-            isTest = false,
+            extras = extras,
         )
     }
 
     fun triggerTestAlarm(config: PrayerAlarmConfig) {
         val intent = Intent(context, AlarmRingingService::class.java).apply {
             action = AlarmRingingService.ACTION_START_ALARM
-            putAlarmExtras(config, AlarmKind.ADHAN, snoozeCount = 0, isTest = true)
+            putExtras(alarmExtras(config, AlarmKind.ADHAN, eventTimeMillis = 0L, isTest = true))
         }
         ContextCompat.startForegroundService(context, intent)
     }
@@ -139,15 +158,11 @@ class PrayerAlarmScheduler(
     private fun scheduleExactPrayerAlarm(
         requestCode: Int,
         triggerAtMillis: Long,
-        prayerType: PrayerType,
-        config: PrayerAlarmConfig,
-        kind: AlarmKind,
-        snoozeCount: Int,
-        isTest: Boolean,
+        extras: Bundle,
     ) {
         val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
             action = ACTION_FIRE_PRAYER_ALARM
-            putAlarmExtras(config.copy(prayerType = prayerType), kind, snoozeCount, isTest)
+            putExtras(extras)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -178,26 +193,36 @@ class PrayerAlarmScheduler(
     }
 
     /**
-     * For [AlarmKind.ADHAN] the label/minutes are the main reminder and "before Adhan" offset;
-     * for [AlarmKind.IQAMAH] they are the Iqamah label and "minutes before Iqamah".
+     * Extras understood by the ringing service. [eventTimeMillis] is the Adhan / Iqamah moment the
+     * alarm counts down to (0 = none). Label/minutes are the main reminder and "before Adhan"
+     * offset for [AlarmKind.ADHAN], and the Iqamah label and "minutes before Iqamah" for
+     * [AlarmKind.IQAMAH].
      */
-    private fun Intent.putAlarmExtras(
+    private fun alarmExtras(
         config: PrayerAlarmConfig,
         kind: AlarmKind,
-        snoozeCount: Int,
-        isTest: Boolean,
-    ) {
+        eventTimeMillis: Long,
+        isTest: Boolean = false,
+    ): Bundle = Bundle().apply {
         val isIqamah = kind == AlarmKind.IQAMAH
-        putExtra(EXTRA_PRAYER_ID, config.prayerType.id)
-        putExtra(EXTRA_ALARM_KIND, kind.id)
-        putExtra(EXTRA_CUSTOM_LABEL, if (isIqamah) config.iqamahLabel else config.customLabel)
-        putExtra(EXTRA_OFFSET_MINUTES, if (isIqamah) config.iqamahReminderMinutes else config.offsetMinutes)
-        putExtra(EXTRA_VIBRATION_ENABLED, config.vibrationEnabled)
-        putExtra(EXTRA_SOUND_URI, config.soundUriString)
-        putExtra(EXTRA_SNOOZE_DURATION, config.snoozeDurationMinutes)
-        putExtra(EXTRA_SNOOZE_MAX_COUNT, config.snoozeMaxCount)
-        putExtra(EXTRA_SNOOZE_CURRENT_COUNT, snoozeCount)
-        putExtra(EXTRA_IS_TEST, isTest)
+        val soundMode = when (kind) {
+            AlarmKind.ADHAN_CALL -> AlertSound.ADHAN
+            AlarmKind.IQAMAH -> AlertSound.TONE // never the Adhan before Iqamah
+            AlarmKind.ADHAN -> if (config.mainAlarmPlaysAdhan) AlertSound.ADHAN else AlertSound.TONE
+        }
+        putString(EXTRA_PRAYER_ID, config.prayerType.id)
+        putString(EXTRA_ALARM_KIND, kind.id)
+        putString(EXTRA_CUSTOM_LABEL, if (isIqamah) config.iqamahLabel else config.customLabel)
+        putInt(EXTRA_OFFSET_MINUTES, if (isIqamah) config.iqamahReminderMinutes else config.offsetMinutes)
+        putBoolean(EXTRA_VIBRATION_ENABLED, config.vibrationEnabled)
+        putString(EXTRA_SOUND_URI, config.soundUriString)
+        putString(EXTRA_SOUND_MODE, soundMode.id)
+        putLong(EXTRA_EVENT_TIME_MILLIS, eventTimeMillis)
+        putInt(EXTRA_SNOOZE_DURATION, config.snoozeDurationMinutes)
+        // No snoozing the call to prayer itself
+        putInt(EXTRA_SNOOZE_MAX_COUNT, if (kind == AlarmKind.ADHAN_CALL) 0 else config.snoozeMaxCount)
+        putInt(EXTRA_SNOOZE_CURRENT_COUNT, 0)
+        putBoolean(EXTRA_IS_TEST, isTest)
     }
 
     private fun scheduleMidnightRollover(nextDate: LocalDate, zoneId: ZoneId) {
@@ -274,6 +299,8 @@ class PrayerAlarmScheduler(
         const val EXTRA_SNOOZE_CURRENT_COUNT = "extra_snooze_current_count"
         const val EXTRA_IS_TEST = "extra_is_test"
         const val EXTRA_ALARM_KIND = "extra_alarm_kind"
+        const val EXTRA_SOUND_MODE = "extra_sound_mode"
+        const val EXTRA_EVENT_TIME_MILLIS = "extra_event_time_millis"
 
         private const val SNOOZE_REQUEST_CODE_BASE = 2000
         private const val IQAMAH_SNOOZE_REQUEST_CODE_BASE = 2010

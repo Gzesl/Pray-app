@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.AlertSound
 import com.example.model.PrayerAlarmConfig
 import com.example.ui.theme.AlabasterPrimary
 import com.example.ui.theme.AmoledBlack
@@ -83,6 +84,7 @@ fun PrayerConfigSheet(
     initialConfig: PrayerAlarmConfig,
     onDismiss: () -> Unit,
     onSave: (PrayerAlarmConfig) -> Unit,
+    hasAdhanAudio: Boolean = false,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -101,6 +103,8 @@ fun PrayerConfigSheet(
         mutableIntStateOf(initialConfig.iqamahReminderMinutes.coerceIn(0, initialConfig.iqamahDelayMinutes))
     }
     var iqamahLabel by remember(initialConfig) { mutableStateOf(initialConfig.iqamahLabel) }
+    var reminderSound by remember(initialConfig) { mutableStateOf(initialConfig.reminderSound) }
+    var adhanCallEnabled by remember(initialConfig) { mutableStateOf(initialConfig.adhanCallEnabled) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -461,6 +465,79 @@ fun PrayerConfigSheet(
                 )
             }
 
+            // Main alert sound: alarm tone or the Adhan recording
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.main_alert_sound_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SageSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(AlertSound.TONE, AlertSound.ADHAN).forEach { option ->
+                        FilterChip(
+                            selected = reminderSound == option,
+                            onClick = { reminderSound = option },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        if (option == AlertSound.ADHAN) R.string.sound_option_adhan
+                                        else R.string.sound_option_tone,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.testTag("main_sound_${option.id}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ChronometerGoldDim,
+                                selectedLabelColor = ChronometerGold,
+                            ),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.adhan_call_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AlabasterPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.adhan_call_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SageSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = adhanCallEnabled,
+                        onCheckedChange = { adhanCallEnabled = it },
+                        modifier = Modifier.testTag("adhan_call_switch"),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AmoledBlack,
+                            checkedTrackColor = EmeraldPulse,
+                        ),
+                    )
+                }
+
+                if ((reminderSound == AlertSound.ADHAN || adhanCallEnabled) && !hasAdhanAudio) {
+                    Text(
+                        text = stringResource(R.string.adhan_audio_missing_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChronometerGold,
+                    )
+                }
+                if (iqamahEnabled) {
+                    Text(
+                        text = stringResource(R.string.iqamah_uses_tone_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SageSecondary,
+                    )
+                }
+            }
+
             // Vibration Toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -558,6 +635,8 @@ fun PrayerConfigSheet(
                                 iqamahReminderMinutes = iqamahReminder.coerceIn(0, iqamahDelay),
                                 iqamahLabel = iqamahLabel.trim()
                                     .ifBlank { PrayerAlarmConfig.DEFAULT_IQAMAH_LABEL },
+                                reminderSound = reminderSound,
+                                adhanCallEnabled = adhanCallEnabled,
                             )
                         )
                     },
