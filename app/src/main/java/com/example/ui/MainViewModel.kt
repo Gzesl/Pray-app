@@ -1,6 +1,5 @@
 package com.example.ui
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.location.Geocoder
 import android.os.Build
@@ -25,15 +24,22 @@ import android.net.Uri
 import android.widget.Toast
 import com.example.prayer.PrayerTimesRepository
 import com.example.prayer.UmmAlQuraCalculator
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
+import com.example.location.DeviceLocationProvider
+import com.example.location.LocationFix
+import com.example.model.PresetCities
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -75,14 +81,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private val locationProvider = DeviceLocationProvider(application)
+
     private var activeZoneId: ZoneId = ZoneId.systemDefault()
     private var lastObservedDate: LocalDate = LocalDate.now()
+    private var refreshJob: Job? = null
+    private var gpsJob: Job? = null
+    private var lastAutoGpsAtMillis: Long = 0L
 
     init {
         _uiState.update { it.copy(adhanAudioName = AdhanAudioStore.displayName(application)) }
         refreshPermissions()
         observeSettingsAndStartClock()
         refreshAndReschedule(forceRefreshOnline = false)
+        autoClearStatusMessages()
+    }
+
+    /** Status messages fade out on their own so old results never look current. */
+    private fun autoClearStatusMessages() {
+        viewModelScope.launch {
+            uiState.map { it.statusBannerMessage }.distinctUntilChanged().collectLatest { message ->
+                if (message != null) {
+                    delay(STATUS_MESSAGE_MS)
+                    _uiState.update { if (it.statusBannerMessage == message) it.copy(statusBannerMessage = null) else it }
+                }
+            }
+        }
+    }
+
+    /** Called whenever the app comes to the foreground. */
+    fun onAppResumed() {
+        refreshPermissions()
+        refreshAndReschedule(forceRefreshOnline = false)
+        viewModelScope.launch {
+            val location = prefsRepo.getSnapshot().location
+            val stale = System.currentTimeMillis() - lastAutoGpsAtMillis > AUTO_GPS_INTERVAL_MS
+            // In GPS mode, follow the user when they travel to another city.
+            if (location.isGpsMode && stale && locationProvider.hasPermission() && gpsJob?.isActive != true) {
+                lastAutoGpsAtMillis = System.currentTimeMillis()
+                updateLocationFromDevice(userInitiated = false)
+            }
+        }
+    }
+
+    /** The sync button in the header: fresh GPS fix in GPS mode, then a fresh Umm al-Qura sync. */
+    fun syncNow() {
+        viewModelScope.launch {
+            val location = prefsRepo.getSnapshot().location
+            if (location.isGpsMode && locationProvider.hasPermission()) {
+                updateLocationFromDevice(userInitiated = true)
+            } else {
+                refreshAndReschedule(forceRefreshOnline = true, announce = true)
+            }
+        }
     }
 
     private fun observeSettingsAndStartClock() {
@@ -116,14 +167,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(permissionStatus = status) }
     }
 
-    fun refreshAndReschedule(forceRefreshOnline: Boolean) {
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isSyncingOnline = forceRefreshOnline,
-                    statusBannerMessage = null,
-                )
-            }
+    fun refreshAndReschedule(forceRefreshOnline: Boolean, announce: Boolean = false) {
+        // A plain refresh must not interrupt a forced sync that is already running.
+        if (!forceRefreshOnline && refreshJob?.isActive == true) return
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch { runRefresh(forceRefreshOnline, announce) }
+    }
+
+    private suspend fun runRefresh(forceRefreshOnline: Boolean, announce: Boolean) {
+        val myJob = currentCoroutineContext()[Job]
+        _uiState.update { it.copy(isSyncingOnline = forceRefreshOnline) }
+        try {
             val snapshot = prefsRepo.getSnapshot()
             val zoneId = runCatching { ZoneId.of(snapshot.location.timeZoneId) }
                 .getOrElse { ZoneId.systemDefault() }
@@ -149,7 +203,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { state ->
                 state.copy(
                     isLoading = false,
-                    isSyncingOnline = false,
                     hijriDateDisplay = hijriDisplay,
                     gregorianDateDisplay = gregorianDisplay,
                     location = snapshot.location,
@@ -157,7 +210,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     timeline = timeline,
                     nextAlarmItem = nextAlarm,
                     countdownText = formatCountdown(now, nextAlarm),
+                    statusBannerMessage = if (announce) {
+                        getApplication<Application>().getString(
+                            R.string.sync_done_format,
+                            snapshot.location.cityNameArabic,
+                            todayTimings.source.arabicLabel,
+                        )
+                    } else {
+                        state.statusBannerMessage
+                    },
                 )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    statusBannerMessage = getApplication<Application>().getString(R.string.sync_failed),
+                )
+            }
+        } finally {
+            if (refreshJob == null || refreshJob == myJob) {
+                _uiState.update { it.copy(isSyncingOnline = false) }
             }
         }
     }
@@ -250,51 +325,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectCity(city: CityOption) {
+        // A manual choice wins over a GPS request that is still running.
+        gpsJob?.cancel()
         viewModelScope.launch {
             prefsRepo.selectPresetCity(city)
+            _uiState.update {
+                it.copy(
+                    isFetchingGps = false,
+                    statusBannerMessage = getApplication<Application>()
+                        .getString(R.string.city_selected_format, city.arabicName),
+                )
+            }
             refreshAndReschedule(forceRefreshOnline = true)
         }
     }
 
-    @SuppressLint("MissingPermission")
-    fun fetchCurrentGpsLocation() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isFetchingGps = true, statusBannerMessage = null) }
-            val app = getApplication<Application>()
-            val client = LocationServices.getFusedLocationProviderClient(app)
+    /** Settings button: the permission has just been granted by the screen. */
+    fun fetchCurrentGpsLocation() = updateLocationFromDevice(userInitiated = true)
 
-            val location = suspendCancellableCoroutine<android.location.Location?> { cont ->
-                val tokenSource = CancellationTokenSource()
-                client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, tokenSource.token)
-                    .addOnSuccessListener { loc ->
-                        if (cont.isActive) cont.resume(loc)
-                    }
-                    .addOnFailureListener {
-                        if (cont.isActive) cont.resume(null)
-                    }
-                cont.invokeOnCancellation { tokenSource.cancel() }
+    private fun updateLocationFromDevice(userInitiated: Boolean) {
+        val app = getApplication<Application>()
+        gpsJob?.cancel()
+        gpsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isFetchingGps = true,
+                    statusBannerMessage = if (userInitiated) app.getString(R.string.gps_fetching) else it.statusBannerMessage,
+                )
             }
-
-            if (location == null) {
-                _uiState.update {
-                    it.copy(
-                        isFetchingGps = false,
-                        statusBannerMessage = "تعذر تحديد الموقع الحالي، يرجى المحاولة أو اختيار مدينة",
-                    )
+            try {
+                when (val fix = locationProvider.fetch()) {
+                    is LocationFix.Found -> {
+                        val cityName = resolveCityName(app, fix.latitude, fix.longitude)
+                        prefsRepo.setGpsLocation(
+                            latitude = fix.latitude,
+                            longitude = fix.longitude,
+                            cityNameArabic = cityName,
+                            timeZoneId = ZoneId.systemDefault().id,
+                        )
+                        val message = app.getString(
+                            if (fix.isFresh) R.string.gps_updated_format else R.string.gps_last_known_format,
+                            cityName,
+                            fix.latitude,
+                            fix.longitude,
+                        )
+                        _uiState.update { it.copy(statusBannerMessage = message) }
+                        refreshJob?.cancel()
+                        refreshAndReschedule(forceRefreshOnline = true)
+                    }
+                    LocationFix.PermissionDenied -> if (userInitiated) {
+                        setStatusBanner(app.getString(R.string.gps_permission_denied))
+                    }
+                    LocationFix.LocationDisabled -> if (userInitiated) {
+                        setStatusBanner(app.getString(R.string.gps_disabled))
+                        refreshAndReschedule(forceRefreshOnline = true)
+                    }
+                    LocationFix.Unavailable -> if (userInitiated) {
+                        setStatusBanner(
+                            app.getString(R.string.gps_timeout_format, _uiState.value.location.cityNameArabic),
+                        )
+                        refreshAndReschedule(forceRefreshOnline = true)
+                    }
                 }
-                return@launch
+            } finally {
+                _uiState.update { it.copy(isFetchingGps = false) }
             }
-
-            val cityName = resolveArabicCityName(app, location.latitude, location.longitude)
-            val tzId = ZoneId.systemDefault().id
-            prefsRepo.setGpsLocation(
-                latitude = location.latitude,
-                longitude = location.longitude,
-                cityNameArabic = cityName,
-                timeZoneId = tzId,
-            )
-            _uiState.update { it.copy(isFetchingGps = false) }
-            refreshAndReschedule(forceRefreshOnline = true)
         }
     }
 
@@ -309,27 +404,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(statusBannerMessage = message) }
     }
 
-    private suspend fun resolveArabicCityName(
-        app: Application,
-        lat: Double,
-        lng: Double,
-    ): String = withContext(Dispatchers.IO) {
-        runCatching {
-            val geocoder = Geocoder(app, Locale("ar"))
-            @Suppress("DEPRECATION")
-            val addresses = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                suspendCancellableCoroutine { cont ->
-                    geocoder.getFromLocation(lat, lng, 1) { list ->
-                        if (cont.isActive) cont.resume(list)
-                    }
-                }
-            } else {
-                geocoder.getFromLocation(lat, lng, 1)
-            }
-            val first = addresses?.firstOrNull()
-            first?.locality ?: first?.subAdminArea ?: first?.adminArea
-        }.getOrNull() ?: String.format(Locale.US, "GPS (%.2f, %.2f)", lat, lng)
+    /**
+     * Name for a GPS point: a preset city right next to it (so Yanbu Industrial City is not
+     * reported as Yanbu), else the geocoder's locality, else the nearest preset city.
+     */
+    private suspend fun resolveCityName(app: Application, lat: Double, lng: Double): String {
+        PresetCities.nearest(lat, lng, maxKm = 12.0)?.let { return it.arabicName }
+        val geocoded = withTimeoutOrNull(GEOCODER_TIMEOUT_MS) { geocode(app, lat, lng) }
+        if (!geocoded.isNullOrBlank()) return geocoded
+        return PresetCities.nearest(lat, lng)?.arabicName ?: app.getString(R.string.gps_unnamed_place)
     }
+
+    private suspend fun geocode(app: Application, lat: Double, lng: Double): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!Geocoder.isPresent()) return@runCatching null
+                val geocoder = Geocoder(app, Locale("ar"))
+                @Suppress("DEPRECATION")
+                val addresses = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    suspendCancellableCoroutine { cont ->
+                        geocoder.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<android.location.Address>) {
+                                if (cont.isActive) cont.resume(addresses)
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                if (cont.isActive) cont.resume(null)
+                            }
+                        })
+                    }
+                } else {
+                    geocoder.getFromLocation(lat, lng, 1)
+                }
+                val first = addresses?.firstOrNull()
+                first?.locality ?: first?.subAdminArea ?: first?.adminArea
+            }.getOrNull()
+        }
 
     private fun updateCountdownDisplay(now: LocalDateTime) {
         val next = _uiState.value.nextAlarmItem
@@ -344,5 +454,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val minutes = (totalSeconds % 3600L) / 60L
         val seconds = totalSeconds % 60L
         return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+
+    private companion object {
+        const val AUTO_GPS_INTERVAL_MS = 15 * 60 * 1000L
+        const val GEOCODER_TIMEOUT_MS = 5_000L
+        const val STATUS_MESSAGE_MS = 12_000L
     }
 }

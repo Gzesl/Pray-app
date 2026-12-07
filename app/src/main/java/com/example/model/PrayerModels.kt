@@ -169,18 +169,37 @@ data class CityOption(
 )
 
 object PresetCities {
+    private fun sa(id: String, name: String, lat: Double, lng: Double) =
+        CityOption(id, name, "السعودية", lat, lng, "Asia/Riyadh")
+
     val ALL: List<CityOption> = listOf(
-        CityOption("makkah", "مكة المكرمة", "السعودية", 21.4225, 39.8262, "Asia/Riyadh"),
-        CityOption("riyadh", "الرياض", "السعودية", 24.7136, 46.6753, "Asia/Riyadh"),
-        CityOption("madinah", "المدينة المنورة", "السعودية", 24.4672, 39.6111, "Asia/Riyadh"),
-        CityOption("jeddah", "جدة", "السعودية", 21.5433, 39.1728, "Asia/Riyadh"),
-        CityOption("dammam", "الدمام", "السعودية", 26.4207, 50.0888, "Asia/Riyadh"),
-        CityOption("khobar", "الخبر", "السعودية", 26.2172, 50.1971, "Asia/Riyadh"),
-        CityOption("taif", "الطائف", "السعودية", 21.2703, 40.4158, "Asia/Riyadh"),
-        CityOption("abha", "أبها", "السعودية", 18.2164, 42.5053, "Asia/Riyadh"),
-        CityOption("tabuk", "تبوك", "السعودية", 28.3835, 36.5662, "Asia/Riyadh"),
-        CityOption("qassim", "بريدة - القصيم", "السعودية", 26.3260, 43.9750, "Asia/Riyadh"),
-        CityOption("hail", "حائل", "السعودية", 27.5114, 41.7208, "Asia/Riyadh"),
+        sa("makkah", "مكة المكرمة", 21.4225, 39.8262),
+        sa("madinah", "المدينة المنورة", 24.4672, 39.6111),
+        sa("jeddah", "جدة", 21.5433, 39.1728),
+        sa("riyadh", "الرياض", 24.7136, 46.6753),
+        sa("yanbu", "ينبع", 24.0890, 38.0637),
+        sa("yanbu_industrial", "ينبع الصناعية", 23.9530, 38.2420),
+        sa("rabigh", "رابغ", 22.7986, 39.0349),
+        sa("taif", "الطائف", 21.2703, 40.4158),
+        sa("dammam", "الدمام", 26.4207, 50.0888),
+        sa("khobar", "الخبر", 26.2172, 50.1971),
+        sa("jubail", "الجبيل", 27.0174, 49.6225),
+        sa("ahsa", "الأحساء (الهفوف)", 25.3830, 49.5860),
+        sa("qassim", "بريدة - القصيم", 26.3260, 43.9750),
+        sa("unaizah", "عنيزة", 26.0840, 43.9940),
+        sa("hail", "حائل", 27.5114, 41.7208),
+        sa("tabuk", "تبوك", 28.3835, 36.5662),
+        sa("alula", "العلا", 26.6085, 37.9232),
+        sa("abha", "أبها", 18.2164, 42.5053),
+        sa("khamis", "خميس مشيط", 18.3000, 42.7333),
+        sa("baha", "الباحة", 20.0129, 41.4677),
+        sa("qunfudhah", "القنفذة", 19.1264, 41.0789),
+        sa("jazan", "جازان", 16.8892, 42.5511),
+        sa("najran", "نجران", 17.4924, 44.1277),
+        sa("kharj", "الخرج", 24.1556, 47.3120),
+        sa("hafar", "حفر الباطن", 28.4328, 45.9708),
+        sa("sakaka", "سكاكا - الجوف", 29.9697, 40.2064),
+        sa("arar", "عرعر", 30.9753, 41.0381),
         CityOption("dubai", "دبي", "الإمارات", 25.2048, 55.2708, "Asia/Dubai"),
         CityOption("kuwait", "مدينة الكويت", "الكويت", 29.3759, 47.9774, "Asia/Kuwait"),
         CityOption("doha", "الدوحة", "قطر", 25.2854, 51.5310, "Asia/Qatar"),
@@ -189,6 +208,40 @@ object PresetCities {
     )
 
     val DEFAULT: CityOption = ALL.first() // Makkah Al-Mukarramah
+
+    fun byId(id: String): CityOption? = ALL.firstOrNull { it.id == id }
+
+    /** Cities whose Arabic name or country contains [query]; all cities for a blank query. */
+    fun search(query: String): List<CityOption> {
+        val q = normalize(query)
+        if (q.isEmpty()) return ALL
+        return ALL.filter { normalize(it.arabicName).contains(q) || normalize(it.countryArabic).contains(q) }
+    }
+
+    /** Closest preset city within [maxKm] of the point, or null when none is that close. */
+    fun nearest(latitude: Double, longitude: Double, maxKm: Double = 35.0): CityOption? =
+        ALL.map { it to distanceKm(latitude, longitude, it.latitude, it.longitude) }
+            .filter { it.second <= maxKm }
+            .minByOrNull { it.second }
+            ?.first
+
+    fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2).let { it * it } +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLng / 2).let { it * it }
+        return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    /** Folds alef/taa-marbuta/yaa variants and drops diacritics so "ينبع" or "مكه" still match. */
+    private fun normalize(text: String): String = text.trim()
+        .replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
+        .replace(Regex("[أإآٱ]"), "ا")
+        .replace('ة', 'ه')
+        .replace('ى', 'ي')
+        .lowercase()
 }
 
 data class LocationSettings(

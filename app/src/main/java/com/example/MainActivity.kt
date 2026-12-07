@@ -83,8 +83,7 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            mainViewModel.refreshPermissions()
-                            mainViewModel.refreshAndReschedule(forceRefreshOnline = false)
+                            mainViewModel.onAppResumed()
                             updateViewModel.onResume()
                         }
                     }
@@ -116,9 +115,7 @@ class MainActivity : ComponentActivity() {
                                 mainViewModel.togglePrayerEnabled(prayerType, enabled)
                             },
                             onEditPrayer = { config -> editingConfig = config },
-                            onRefreshClick = {
-                                mainViewModel.refreshAndReschedule(forceRefreshOnline = true)
-                            },
+                            onRefreshClick = { mainViewModel.syncNow() },
                             onOpenSettings = {
                                 navController.navigate(ROUTE_SETTINGS) {
                                     launchSingleTop = true

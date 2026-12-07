@@ -133,6 +133,23 @@ fun TimelineScreen(
                         .testTag("prayer_timeline_list"),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
+                    val statusText = uiState.statusBannerMessage
+                        ?: if (uiState.isFetchingGps) stringResource(R.string.gps_fetching) else null
+                    if (statusText != null) {
+                        item(key = "sync_status") {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ChronometerGold,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                                    .testTag("sync_status_text"),
+                            )
+                            HorizontalDivider(color = HairlineDivider, thickness = 1.dp)
+                        }
+                    }
+
                     item(key = "quick_profiles") {
                         QuickProfilesRow(
                             activeProfileId = uiState.activeProfileId,
@@ -247,7 +264,7 @@ private fun ChronometerHeaderStrip(
                         .size(48.dp)
                         .testTag("refresh_schedule_button"),
                 ) {
-                    if (uiState.isSyncingOnline) {
+                    if (uiState.isSyncingOnline || uiState.isFetchingGps) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             color = ChronometerGold,

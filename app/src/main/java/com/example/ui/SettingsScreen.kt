@@ -50,6 +50,13 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +105,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
+    var cityQuery by rememberSaveable { mutableStateOf("") }
+    val filteredCities = PresetCities.search(cityQuery)
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -321,10 +330,45 @@ fun SettingsScreen(
                                 .padding(horizontal = 20.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            // Current location summary
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ObsidianSurface)
+                                    .padding(12.dp)
+                                    .testTag("current_location_card"),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = uiState.location.cityNameArabic,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ChronometerGold,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (uiState.location.isGpsMode) R.string.gps_mode_active else R.string.city_mode_active,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AlabasterPrimary,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.gps_coords_format,
+                                        uiState.location.latitude,
+                                        uiState.location.longitude,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = SageSecondary,
+                                )
+                            }
+
                             OutlinedButton(
                                 onClick = {
                                     locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                                 },
+                                enabled = !uiState.isFetchingGps,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -351,28 +395,46 @@ fun SettingsScreen(
                                 )
                             }
 
-                            Text(
-                                text = stringResource(
-                                    R.string.gps_coords_format,
-                                    uiState.location.latitude,
-                                    uiState.location.longitude,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = SageSecondary,
-                            )
-
                             uiState.statusBannerMessage?.let { msg ->
                                 Text(
                                     text = msg,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = ChronometerGold,
+                                    modifier = Modifier.testTag("location_status_text"),
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = cityQuery,
+                                onValueChange = { cityQuery = it },
+                                label = { Text(stringResource(R.string.city_search_hint)) },
+                                singleLine = true,
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Search, contentDescription = null, tint = SageSecondary)
+                                },
+                                trailingIcon = {
+                                    if (cityQuery.isNotEmpty()) {
+                                        IconButton(onClick = { cityQuery = "" }) {
+                                            Icon(Icons.Filled.Clear, contentDescription = null, tint = SageSecondary)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("city_search_field"),
+                            )
+                            if (filteredCities.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.city_search_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SageSecondary,
                                 )
                             }
                         }
                     }
 
                     items(
-                        items = PresetCities.ALL,
+                        items = filteredCities,
                         key = { it.id },
                     ) { city ->
                         val isSelected = !uiState.location.isGpsMode &&
