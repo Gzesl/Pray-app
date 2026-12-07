@@ -182,7 +182,6 @@
     <string name="global_sound_hint">تنبيه ما قبل الإقامة يبقى بنغمة المنبه دائماً</string>
     <string name="global_sound_adhan_done">أصبح الأذان صوت التنبيه لكل الصلوات</string>
     <string name="global_sound_tone_done">أصبحت نغمة المنبه صوت التنبيه لكل الصلوات</string>
-    <string name="adhan_audio_missing_hint">لم يُختر ملف أذان بعد، ستُستخدم نغمة المنبه حتى تختار ملفاً</string>
     <string name="next_event_adhan">المنبه القادم</string>
     <string name="next_event_iqamah">تنبيه الإقامة القادم</string>
     <string name="next_event_adhan_call">الأذان القادم</string>
