@@ -1,6 +1,0 @@
-{
-  "name": "منبه الصلاة اليومي",
-  "description": "تطبيق منبه الصلاة اليومي يجدول تنبيهات قبل الأذان يومياً بتوقيت أم القرى وتصميم كرونومتر داكن",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

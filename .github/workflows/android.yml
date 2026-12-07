@@ -80,6 +80,6 @@ jobs:
             gh release create "$TAG" app-debug.apk \
               --target "$GITHUB_SHA" \
               --title "منبه الصلاة اليومي $VERSION_NAME" \
-              --notes "Automated build ${VERSION_NAME} (versionCode ${VERSION_CODE}) from ${GITHUB_REF_NAME}@${GITHUB_SHA::7}." \
+              --notes "$(printf 'الإصدار %s (رقم البناء %s)\n\nآخر تغيير: %s\n\nللتثبيت: نزّل ملف app-debug.apk أو استخدم زر «البحث عن تحديث» داخل التطبيق.' "$VERSION_NAME" "$VERSION_CODE" "$(git log -1 --pretty=%s)")" \
               --latest
           fi
