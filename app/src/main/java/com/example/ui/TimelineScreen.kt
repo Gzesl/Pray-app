@@ -125,6 +125,9 @@ fun TimelineScreen(
 
                 HorizontalDivider(color = HairlineDivider, thickness = 1.dp)
 
+                val statusText = uiState.statusBannerMessage
+                    ?: if (uiState.isFetchingGps) stringResource(R.string.gps_fetching) else null
+
                 // Main Daily Prayer Timeline
                 LazyColumn(
                     modifier = Modifier
@@ -133,8 +136,6 @@ fun TimelineScreen(
                         .testTag("prayer_timeline_list"),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    val statusText = uiState.statusBannerMessage
-                        ?: if (uiState.isFetchingGps) stringResource(R.string.gps_fetching) else null
                     if (statusText != null) {
                         item(key = "sync_status") {
                             Text(
