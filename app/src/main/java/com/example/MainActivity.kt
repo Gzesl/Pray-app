@@ -132,6 +132,8 @@ class MainActivity : ComponentActivity() {
                             onBack = { navController.popBackStack() },
                             onSelectCity = { city -> mainViewModel.selectCity(city) },
                             onRequestGps = { mainViewModel.fetchCurrentGpsLocation() },
+                            onSetGlobalSound = { mainViewModel.setGlobalAlertSound(it) },
+                            onSetGlobalAdhanCall = { mainViewModel.setGlobalAdhanCall(it) },
                             onTestAlarm = { mainViewModel.triggerTestAlarm() },
                             onRefreshPermissions = { mainViewModel.refreshPermissions() },
                             onShowMessage = { msg -> mainViewModel.setStatusBanner(msg) },

@@ -146,6 +146,9 @@ class AlarmRingingActivity : ComponentActivity() {
         val isTest = intent?.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, false) ?: false
         val kind = AlarmKind.fromId(intent?.getStringExtra(PrayerAlarmScheduler.EXTRA_ALARM_KIND))
         val eventTimeMillis = intent?.getLongExtra(PrayerAlarmScheduler.EXTRA_EVENT_TIME_MILLIS, 0L) ?: 0L
+        val playsAdhan = com.example.model.AlertSound.fromId(
+            intent?.getStringExtra(PrayerAlarmScheduler.EXTRA_SOUND_MODE),
+        ) == com.example.model.AlertSound.ADHAN && com.example.audio.AdhanAudioStore.hasAdhan(this)
 
         setContent {
             DailyPrayerAlarmTheme {
@@ -158,6 +161,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     snoozeDuration = snoozeDuration,
                     canSnooze = !isTest && kind != AlarmKind.ADHAN_CALL && snoozeCount < snoozeMax,
                     isTest = isTest,
+                    playsAdhan = playsAdhan,
                     onDismiss = {
                         sendServiceAction(AlarmRingingService.ACTION_DISMISS)
                         finish()
@@ -189,6 +193,7 @@ private fun AlarmRingingScreen(
     snoozeDuration: Int,
     canSnooze: Boolean,
     isTest: Boolean,
+    playsAdhan: Boolean = false,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
 ) {
@@ -373,7 +378,7 @@ private fun AlarmRingingScreen(
                         modifier = Modifier.padding(end = 10.dp),
                     )
                     Text(
-                        text = stringResource(R.string.dismiss_alarm),
+                        text = stringResource(if (playsAdhan) R.string.stop_adhan else R.string.dismiss_alarm),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     )
                 }

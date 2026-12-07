@@ -37,6 +37,9 @@ class AlarmRingingService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val autoSilenceRunnable = Runnable { stopAlarmService() }
 
+    /** True between the start of a ring and its dismiss / snooze / auto-silence. */
+    private var hasActiveAlarm = false
+
     /** Extras of the alarm that is ringing now (used for snooze and the full-screen UI). */
     private var currentExtras: Bundle = Bundle()
     private var currentPrayerType: PrayerType = PrayerType.FAJR
@@ -63,7 +66,14 @@ class AlarmRingingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationChannels.ensureCreated(this)
 
-        when (intent?.action) {
+        // Restarted by the system with no alarm to play (or an empty start): never ring a
+        // placeholder alarm, just go away cleanly.
+        if (intent == null) {
+            if (!hasActiveAlarm) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        when (intent.action) {
             ACTION_DISMISS -> {
                 queuedAlarm = null
                 stopAlarmService()
@@ -71,7 +81,7 @@ class AlarmRingingService : Service() {
             }
 
             ACTION_SNOOZE -> {
-                if (canSnooze()) {
+                if (hasActiveAlarm && canSnooze()) {
                     PrayerAlarmScheduler(applicationContext).scheduleSnoozeAlarm(
                         ringingExtras = currentExtras,
                         prayerType = currentPrayerType,
@@ -93,16 +103,17 @@ class AlarmRingingService : Service() {
                 if (isPlayingAdhan && !incomingIsAdhan) {
                     // Don't interrupt the call to prayer: ring this one right after it.
                     queuedAlarm = incoming
-                    return START_STICKY
+                    return START_NOT_STICKY
                 }
                 startRinging(incoming)
-                return START_STICKY
+                return START_NOT_STICKY
             }
         }
     }
 
     private fun startRinging(extras: Bundle) {
         readExtras(extras)
+        hasActiveAlarm = true
         startForeground(ALARM_NOTIFICATION_ID, buildRingingNotification())
         startAudioAndVibration()
         launchFullScreenActivity()
@@ -130,6 +141,9 @@ class AlarmRingingService : Service() {
         currentSnoozeCount = extras.getInt(PrayerAlarmScheduler.EXTRA_SNOOZE_CURRENT_COUNT, 0)
         isTestAlarm = extras.getBoolean(PrayerAlarmScheduler.EXTRA_IS_TEST, false)
     }
+
+    private fun willPlayAdhan(): Boolean =
+        currentSoundMode == AlertSound.ADHAN && AdhanAudioStore.hasAdhan(this)
 
     private fun canSnooze(): Boolean =
         !isTestAlarm && currentKind != AlarmKind.ADHAN_CALL && currentSnoozeCount < currentSnoozeMaxCount
@@ -195,7 +209,11 @@ class AlarmRingingService : Service() {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
-            .addAction(0, getString(R.string.dismiss_alarm), dismissPendingIntent)
+            .addAction(
+                0,
+                getString(if (willPlayAdhan()) R.string.stop_adhan else R.string.dismiss_alarm),
+                dismissPendingIntent,
+            )
 
         // Live countdown to the Adhan / Iqamah moment, readable at a glance
         if (!isTestAlarm && currentEventTimeMillis > System.currentTimeMillis()) {
@@ -328,6 +346,7 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopAlarmService() {
+        hasActiveAlarm = false
         handler.removeCallbacks(autoSilenceRunnable)
         stopAudioAndVibration()
         abandonAudioFocus()

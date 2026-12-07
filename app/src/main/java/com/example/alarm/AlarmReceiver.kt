@@ -23,7 +23,8 @@ class AlarmReceiver : BroadcastReceiver() {
             action = AlarmRingingService.ACTION_START_ALARM
             putExtras(intent)
         }
-        ContextCompat.startForegroundService(context, serviceIntent)
+        // Never let a refused service start crash the receiver; rescheduling below still runs.
+        runCatching { ContextCompat.startForegroundService(context, serviceIntent) }
 
         // Immediately schedule tomorrow's occurrence for this prayer
         val isTest = intent.getBooleanExtra(PrayerAlarmScheduler.EXTRA_IS_TEST, false)
@@ -32,9 +33,11 @@ class AlarmReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    PrayerAlarmScheduler(context.applicationContext).scheduleAllAlarms(
-                        forceRefreshOnline = false,
-                    )
+                    runCatching {
+                        PrayerAlarmScheduler(context.applicationContext).scheduleAllAlarms(
+                            forceRefreshOnline = false,
+                        )
+                    }
                 } finally {
                     if (wakeLock.isHeld) wakeLock.release()
                     pendingResult.finish()

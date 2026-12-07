@@ -179,11 +179,13 @@ class PrayerAlarmScheduler(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        if (canScheduleExactAlarms(context)) {
-            // setAlarmClock ensures maximum One UI / Doze reliability and shows status bar clock
-            val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerAtMillis, showAppIntent)
-            alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
-        } else {
+        // setAlarmClock gives the best One UI / Doze reliability and shows the status-bar clock.
+        // If the exact-alarm permission is missing or revoked meanwhile, fall back to an inexact
+        // alarm instead of throwing (the permission broadcast reschedules exactly once granted).
+        val exactScheduled = canScheduleExactAlarms(context) && runCatching {
+            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showAppIntent), pendingIntent)
+        }.isSuccess
+        if (!exactScheduled) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 triggerAtMillis,
@@ -237,13 +239,10 @@ class PrayerAlarmScheduler(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (canScheduleExactAlarms(context)) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerMillis,
-                pendingIntent,
-            )
-        } else {
+        val exactScheduled = canScheduleExactAlarms(context) && runCatching {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+        }.isSuccess
+        if (!exactScheduled) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 triggerMillis,

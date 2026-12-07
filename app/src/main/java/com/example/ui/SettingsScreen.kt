@@ -101,6 +101,8 @@ fun SettingsScreen(
     onPickAdhanAudio: (Uri) -> Unit = {},
     onClearAdhanAudio: () -> Unit = {},
     onExportSettings: (Uri) -> Unit = {},
+    onSetGlobalSound: (com.example.model.AlertSound) -> Unit = {},
+    onSetGlobalAdhanCall: (Boolean) -> Unit = {},
     onImportSettings: (Uri) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -205,6 +207,12 @@ fun SettingsScreen(
                             adhanAudioName = uiState.adhanAudioName,
                             onPick = { adhanPicker.launch(arrayOf("audio/*")) },
                             onClear = onClearAdhanAudio,
+                        )
+                        GlobalAlertSoundContent(
+                            timeline = uiState.timeline,
+                            hasAdhanAudio = uiState.adhanAudioName != null,
+                            onSetSound = onSetGlobalSound,
+                            onSetAdhanCall = onSetGlobalAdhanCall,
                         )
                         HorizontalDivider(color = HairlineDivider)
                     }

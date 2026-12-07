@@ -314,3 +314,40 @@ object QuickProfiles {
         return QuickProfile(id, defaultName(id), timings)
     }
 }
+
+/** One upcoming ring of any kind (main alarm, pre-Iqamah alert or the Adhan itself). */
+data class UpcomingEvent(
+    val prayerType: PrayerType,
+    val kind: AlarmKind,
+    val at: LocalDateTime,
+    val label: String,
+)
+
+object UpcomingEvents {
+    /** Every enabled ring still ahead of [now], earliest first. */
+    fun all(timeline: List<PrayerTimelineItem>, now: LocalDateTime): List<UpcomingEvent> =
+        timeline.filter { it.config.enabled }.flatMap { item ->
+            val config = item.config
+            buildList {
+                add(UpcomingEvent(item.prayerType, AlarmKind.ADHAN, item.nextAlarmDateTime, config.customLabel))
+                item.nextIqamahAlarmDateTime?.let {
+                    add(UpcomingEvent(item.prayerType, AlarmKind.IQAMAH, it, config.iqamahLabel))
+                }
+                if (config.needsSeparateAdhanCall) {
+                    nextAdhan(item, now)?.let {
+                        add(UpcomingEvent(item.prayerType, AlarmKind.ADHAN_CALL, it, item.prayerType.arabicName))
+                    }
+                }
+            }
+        }.filter { it.at.isAfter(now) }.sortedBy { it.at }
+
+    fun next(timeline: List<PrayerTimelineItem>, now: LocalDateTime): UpcomingEvent? = all(timeline, now).firstOrNull()
+
+    /** Next Adhan moment of this prayer: today's if still ahead, else the one the next alarm belongs to. */
+    fun nextAdhan(item: PrayerTimelineItem, now: LocalDateTime): LocalDateTime? {
+        val todayAdhan = LocalDateTime.of(now.toLocalDate(), item.adhanTime)
+        if (todayAdhan.isAfter(now)) return todayAdhan
+        val alarmDayAdhan = item.nextAlarmDateTime.minusMinutes(item.config.offsetMinutes.toLong())
+        return alarmDayAdhan.takeIf { it.isAfter(now) } ?: todayAdhan.plusDays(1)
+    }
+}

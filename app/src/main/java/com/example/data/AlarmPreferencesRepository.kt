@@ -76,6 +76,16 @@ class AlarmPreferencesRepository(private val context: Context) {
         context.prayerAlarmDataStore.edit { prefs -> writeConfig(prefs, config) }
     }
 
+    /** Applies [transform] to all five prayers in one write (used by the global sound options). */
+    suspend fun updateAllConfigs(transform: (PrayerAlarmConfig) -> PrayerAlarmConfig) {
+        val current = getSnapshot().configs
+        context.prayerAlarmDataStore.edit { prefs ->
+            PrayerType.entries.forEach { type ->
+                writeConfig(prefs, transform(current[type] ?: PrayerAlarmConfig(type)))
+            }
+        }
+    }
+
     private fun writeConfig(prefs: MutablePreferences, config: PrayerAlarmConfig) {
         val p = config.prayerType
         prefs[Keys.enabled(p)] = config.enabled

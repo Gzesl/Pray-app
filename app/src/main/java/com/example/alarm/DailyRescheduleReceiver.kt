@@ -9,7 +9,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Recalculates and reschedules all 5 daily prayer alarms upon device boot,
- * time/timezone adjustments, date rollover, or app update.
+ * time/timezone adjustments, date rollover, app update, or when the exact-alarm
+ * permission is granted.
  */
 class DailyRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -20,6 +21,8 @@ class DailyRescheduleReceiver : BroadcastReceiver() {
                 PrayerAlarmScheduler(context.applicationContext).scheduleAllAlarms(
                     forceRefreshOnline = false,
                 )
+            } catch (_: Exception) {
+                // The periodic worker retries later; a receiver must never crash the app.
             } finally {
                 pendingResult.finish()
             }

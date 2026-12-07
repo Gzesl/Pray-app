@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.AlarmKind
 import com.example.model.QuickProfiles
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilterChip
@@ -332,7 +333,12 @@ private fun ChronometerHeaderStrip(
         Spacer(modifier = Modifier.height(14.dp))
 
         // Row 3: Live Chronometer Countdown Strip
-        val next = uiState.nextAlarmItem
+        val next = uiState.nextEvent
+        val eventTitle = when (next?.kind) {
+            AlarmKind.IQAMAH -> stringResource(R.string.next_event_iqamah)
+            AlarmKind.ADHAN_CALL -> stringResource(R.string.next_event_adhan_call)
+            else -> stringResource(R.string.next_event_adhan)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,7 +356,7 @@ private fun ChronometerHeaderStrip(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (next != null) {
-                        "${stringResource(R.string.next_alarm_prefix)} · ${next.prayerType.arabicName}"
+                        "$eventTitle · ${next.prayerType.arabicName}"
                     } else {
                         stringResource(R.string.no_active_alarms)
                     },
@@ -360,7 +366,7 @@ private fun ChronometerHeaderStrip(
                 if (next != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = next.config.customLabel,
+                        text = next.label,
                         style = MaterialTheme.typography.bodyMedium,
                         color = AlabasterPrimary,
                         maxLines = 1,
@@ -383,8 +389,8 @@ private fun ChronometerHeaderStrip(
                 )
                 if (next != null) {
                     Text(
-                        text = "${stringResource(R.string.alarm_time_label)} ${formatTime(next.nextAlarmDateTime.toLocalTime())}" +
-                            if (next.isScheduledForTomorrow) " (${stringResource(R.string.tomorrow_suffix)})" else "",
+                        text = stringResource(R.string.next_event_time_format, formatTime(next.at.toLocalTime())) +
+                            if (next.at.toLocalDate().isAfter(java.time.LocalDate.now())) " (${stringResource(R.string.tomorrow_suffix)})" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = SageSecondary,
                     )

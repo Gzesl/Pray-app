@@ -88,6 +88,7 @@
     <string name="ringing_before_adhan">قبل أذان %1$s بـ %2$d دقيقة</string>
     <string name="ringing_test_subtitle">معاينة تجريبية لمنبه الصلاة</string>
     <string name="dismiss_alarm">إيقاف المنبه</string>
+    <string name="stop_adhan">إيقاف الأذان</string>
     <string name="snooze_alarm">غفوة (%1$d د)</string>
     <string name="snooze_exhausted">انتهى الحد الأقصى للغفوة</string>
     <string name="snoozed_notification_title">تم تأجيل منبه %1$s</string>
@@ -173,4 +174,17 @@
     <string name="backup_import_done">تمت استعادة الإعدادات وإعادة جدولة المنبهات</string>
     <string name="backup_import_invalid">الملف ليس نسخة احتياطية صالحة لهذا التطبيق</string>
     <string name="backup_import_failed">تعذر قراءة الملف</string>
+    <string name="global_sound_title">صوت التنبيه الرئيسي لكل الصلوات</string>
+    <string name="global_sound_tone">نغمة المنبه</string>
+    <string name="global_sound_adhan">الأذان</string>
+    <string name="global_sound_mixed">الإعداد مختلف بين الصلوات (يمكن تعديله لكل صلاة من شاشتها)</string>
+    <string name="global_adhan_call">تشغيل الأذان عند دخول وقت كل صلاة</string>
+    <string name="global_sound_hint">تنبيه ما قبل الإقامة يبقى بنغمة المنبه دائماً</string>
+    <string name="global_sound_adhan_done">أصبح الأذان صوت التنبيه لكل الصلوات</string>
+    <string name="global_sound_tone_done">أصبحت نغمة المنبه صوت التنبيه لكل الصلوات</string>
+    <string name="adhan_audio_missing_hint">لم يُختر ملف أذان بعد، ستُستخدم نغمة المنبه حتى تختار ملفاً</string>
+    <string name="next_event_adhan">المنبه القادم</string>
+    <string name="next_event_iqamah">تنبيه الإقامة القادم</string>
+    <string name="next_event_adhan_call">الأذان القادم</string>
+    <string name="next_event_time_format">الموعد %1$s</string>
 </resources>

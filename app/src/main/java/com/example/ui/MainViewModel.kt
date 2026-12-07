@@ -27,6 +27,9 @@ import com.example.prayer.UmmAlQuraCalculator
 import com.example.location.DeviceLocationProvider
 import com.example.location.LocationFix
 import com.example.model.PresetCities
+import com.example.model.UpcomingEvent
+import com.example.model.UpcomingEvents
+import com.example.model.AlertSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,6 +65,8 @@ data class MainUiState(
     val timeline: List<PrayerTimelineItem> = emptyList(),
     val nextAlarmItem: PrayerTimelineItem? = null,
     val countdownText: String = "00:00:00",
+    /** Earliest upcoming ring of any kind; drives the header countdown. */
+    val nextEvent: UpcomingEvent? = null,
     val permissionStatus: PermissionStatus = PermissionStatus(
         exactAlarmsGranted = true,
         notificationsGranted = true,
@@ -209,7 +214,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     source = todayTimings.source,
                     timeline = timeline,
                     nextAlarmItem = nextAlarm,
-                    countdownText = formatCountdown(now, nextAlarm),
+                    nextEvent = UpcomingEvents.next(timeline, now),
+                    countdownText = formatCountdown(now, UpcomingEvents.next(timeline, now)),
                     statusBannerMessage = if (announce) {
                         getApplication<Application>().getString(
                             R.string.sync_done_format,
@@ -306,6 +312,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun toast(message: String) {
         Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Global choice of the main alert sound (Adhan or alarm tone) for all prayers. */
+    fun setGlobalAlertSound(sound: AlertSound) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            prefsRepo.updateAllConfigs { it.copy(reminderSound = sound) }
+            refreshAndReschedule(forceRefreshOnline = false)
+            toast(
+                app.getString(
+                    if (sound == AlertSound.ADHAN) R.string.global_sound_adhan_done else R.string.global_sound_tone_done,
+                ),
+            )
+            if (sound == AlertSound.ADHAN && !AdhanAudioStore.hasAdhan(app)) {
+                setStatusBanner(app.getString(R.string.adhan_audio_missing_hint))
+            }
+        }
+    }
+
+    /** Global switch: play the Adhan exactly at prayer time for every prayer. */
+    fun setGlobalAdhanCall(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateAllConfigs { it.copy(adhanCallEnabled = enabled) }
+            refreshAndReschedule(forceRefreshOnline = false)
+        }
     }
 
     fun togglePrayerEnabled(prayerType: PrayerType, enabled: Boolean) {
@@ -442,14 +473,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     private fun updateCountdownDisplay(now: LocalDateTime) {
-        val next = _uiState.value.nextAlarmItem
-        _uiState.update { it.copy(countdownText = formatCountdown(now, next)) }
+        val next = UpcomingEvents.next(_uiState.value.timeline, now)
+        _uiState.update { it.copy(nextEvent = next, countdownText = formatCountdown(now, next)) }
     }
 
-    private fun formatCountdown(now: LocalDateTime, nextItem: PrayerTimelineItem?): String {
-        if (nextItem == null) return "--:--:--"
-        val duration = Duration.between(now, nextItem.nextAlarmDateTime)
-        val totalSeconds = duration.seconds.coerceAtLeast(0L)
+    private fun formatCountdown(now: LocalDateTime, next: UpcomingEvent?): String {
+        if (next == null) return "--:--:--"
+        val totalSeconds = Duration.between(now, next.at).seconds.coerceAtLeast(0L)
         val hours = totalSeconds / 3600L
         val minutes = (totalSeconds % 3600L) / 60L
         val seconds = totalSeconds % 60L
